@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - README.md
+      - docs/site/**
+      - .github/workflows/product-pages.yml
   workflow_dispatch:
 
 permissions:
@@ -18,3 +22,11 @@ jobs:
     uses: YunaBraska/YunaBraska/.github/workflows/wc_swift_snapshot.yml@c50354ba274461b06a13b961d219629d3bb57ae2
     with:
       ref: ${{ github.sha }}
+
+  testflight:
+    needs: snapshot
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_apple_testflight.yml@81cbc3ca2eb32e6e238bb988f54673795f19bf16
+    with:
+      app_name: IssueLight
+      bundle_id: berlin.yuna.issuelight
+    secrets: inherit
