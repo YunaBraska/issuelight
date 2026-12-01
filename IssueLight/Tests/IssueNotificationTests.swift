@@ -219,6 +219,8 @@ final class IssueNotificationTests: XCTestCase {
         XCTAssertEqual(client.authorizationRequests, 0)
 
         await coordinator.setPolicy(.criticalOnly, for: source)
+        XCTAssertEqual(client.authorizationRequests, 0)
+        await coordinator.requestAuthorization()
         coordinator.update(
             sources: [monitoringSource(id: source)],
             snapshots: [source: MonitoringSnapshot(sourceID: source, observedAt: Date(), issues: [])]

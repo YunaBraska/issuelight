@@ -35,54 +35,18 @@ final class LandingPageScreenshotTests: XCTestCase {
             for: menuItemStatesView,
             size: CGSize(width: 660, height: 180)
         )
-        let germanMenuData = try NativeViewRenderer.pngData(
-            for: menuPanelView(language: .german),
-            size: CGSize(width: 720, height: 127)
-        )
-        let swedishMenuData = try NativeViewRenderer.pngData(
-            for: menuPanelView(language: .swedish),
-            size: CGSize(width: 720, height: 127)
-        )
-        let arabicMenuData = try NativeViewRenderer.pngData(
-            for: menuPanelView(language: .arabic),
-            size: CGSize(width: 720, height: 127)
-        )
-        let sourceFailureMenuData = try NativeViewRenderer.pngData(
-            for: sourceFailureMenuView,
-            size: CGSize(width: 720, height: 88)
-        )
-        let mixedProviderMenuData = try NativeViewRenderer.pngData(
-            for: mixedProviderMenuView(),
-            size: CGSize(width: 720, height: 205)
-        )
-        let noSourceMenuData = try NativeViewRenderer.pngData(
-            for: menuPanelStateView(.noSource),
-            size: CGSize(width: 720, height: 220)
-        )
-        let disabledSourceMenuData = try NativeViewRenderer.pngData(
-            for: menuPanelStateView(.disabledSource),
-            size: CGSize(width: 720, height: 220)
-        )
-        let loadingMenuData = try NativeViewRenderer.pngData(
-            for: menuPanelStateView(.loading),
-            size: CGSize(width: 720, height: 220)
-        )
-        let allClearMenuData = try NativeViewRenderer.pngData(
-            for: menuPanelStateView(.allClear),
-            size: CGSize(width: 720, height: 200)
-        )
-        let filteredEmptyMenuData = try NativeViewRenderer.pngData(
-            for: menuPanelStateView(.filteredEmpty),
-            size: CGSize(width: 720, height: 200)
-        )
-        let actionErrorMenuData = try NativeViewRenderer.pngData(
-            for: menuPanelStateView(.actionError),
-            size: CGSize(width: 720, height: 132)
-        )
-        let darkLargeTextMenuData = try NativeViewRenderer.pngData(
-            for: mixedProviderMenuView(colorScheme: .dark, dynamicTypeSize: .xLarge),
-            size: CGSize(width: 720, height: 225)
-        )
+        let germanMenu = try renderMenuPanel(menuPanelView(language: .german))
+        let swedishMenu = try renderMenuPanel(menuPanelView(language: .swedish))
+        let arabicMenu = try renderMenuPanel(menuPanelView(language: .arabic))
+        let sourceFailureMenu = try renderMenuPanel(sourceFailureMenuView)
+        let mixedProviderMenu = try renderMenuPanel(mixedProviderMenuView())
+        let noSourceMenu = try renderMenuPanel(menuPanelStateView(.noSource))
+        let disabledSourceMenu = try renderMenuPanel(menuPanelStateView(.disabledSource))
+        let loadingMenu = try renderMenuPanel(menuPanelStateView(.loading))
+        let allClearMenu = try renderMenuPanel(menuPanelStateView(.allClear))
+        let filteredEmptyMenu = try renderMenuPanel(menuPanelStateView(.filteredEmpty))
+        let actionErrorMenu = try renderMenuPanel(menuPanelStateView(.actionError))
+        let darkLargeTextMenu = try renderMenuPanel(mixedProviderMenuView(colorScheme: .dark, dynamicTypeSize: .xLarge))
         let mtlsPinnedSourceData = try NativeViewRenderer.pngData(
             for: sourceSecurityView(
                 authentication: .clientCertificate,
@@ -126,18 +90,18 @@ final class LandingPageScreenshotTests: XCTestCase {
             ("Checkmk source setup", checkmkSourceData, CGSize(width: 820, height: 600)),
             ("Nagios source setup", nagiosCoreSourceData, CGSize(width: 820, height: 600)),
             ("menu item states", menuItemData, CGSize(width: 660, height: 180)),
-            ("German menu", germanMenuData, CGSize(width: 720, height: 127)),
-            ("Swedish menu", swedishMenuData, CGSize(width: 720, height: 127)),
-            ("Arabic menu", arabicMenuData, CGSize(width: 720, height: 127)),
-            ("source failure menu", sourceFailureMenuData, CGSize(width: 720, height: 88)),
-            ("mixed provider menu", mixedProviderMenuData, CGSize(width: 720, height: 205)),
-            ("no source menu", noSourceMenuData, CGSize(width: 720, height: 220)),
-            ("disabled source menu", disabledSourceMenuData, CGSize(width: 720, height: 220)),
-            ("loading menu", loadingMenuData, CGSize(width: 720, height: 220)),
-            ("all clear menu", allClearMenuData, CGSize(width: 720, height: 200)),
-            ("filtered menu", filteredEmptyMenuData, CGSize(width: 720, height: 200)),
-            ("action error menu", actionErrorMenuData, CGSize(width: 720, height: 132)),
-            ("dark large text menu", darkLargeTextMenuData, CGSize(width: 720, height: 225)),
+            ("German menu", germanMenu.data, germanMenu.size),
+            ("Swedish menu", swedishMenu.data, swedishMenu.size),
+            ("Arabic menu", arabicMenu.data, arabicMenu.size),
+            ("source failure menu", sourceFailureMenu.data, sourceFailureMenu.size),
+            ("mixed provider menu", mixedProviderMenu.data, mixedProviderMenu.size),
+            ("no source menu", noSourceMenu.data, noSourceMenu.size),
+            ("disabled source menu", disabledSourceMenu.data, disabledSourceMenu.size),
+            ("loading menu", loadingMenu.data, loadingMenu.size),
+            ("all clear menu", allClearMenu.data, allClearMenu.size),
+            ("filtered menu", filteredEmptyMenu.data, filteredEmptyMenu.size),
+            ("action error menu", actionErrorMenu.data, actionErrorMenu.size),
+            ("dark large text menu", darkLargeTextMenu.data, darkLargeTextMenu.size),
             ("mTLS source", mtlsPinnedSourceData, CGSize(width: 900, height: 1_200)),
             ("insecure SSH source", insecureSSHSourceData, CGSize(width: 900, height: 1_500)),
             ("connection paths", connectionPathData, CGSize(width: 820, height: 500)),
@@ -182,51 +146,51 @@ final class LandingPageScreenshotTests: XCTestCase {
             to: outputDirectory.appendingPathComponent("menu-item-states.png"),
             options: .atomic
         )
-        try germanMenuData.write(
+        try germanMenu.data.write(
             to: outputDirectory.appendingPathComponent("menu-panel-de.png"),
             options: .atomic
         )
-        try swedishMenuData.write(
+        try swedishMenu.data.write(
             to: outputDirectory.appendingPathComponent("menu-panel-sv.png"),
             options: .atomic
         )
-        try arabicMenuData.write(
+        try arabicMenu.data.write(
             to: outputDirectory.appendingPathComponent("menu-panel-ar.png"),
             options: .atomic
         )
-        try sourceFailureMenuData.write(
+        try sourceFailureMenu.data.write(
             to: outputDirectory.appendingPathComponent("menu-panel-source-failure.png"),
             options: .atomic
         )
-        try mixedProviderMenuData.write(
+        try mixedProviderMenu.data.write(
             to: outputDirectory.appendingPathComponent("menu-panel-all-providers.png"),
             options: .atomic
         )
-        try noSourceMenuData.write(
+        try noSourceMenu.data.write(
             to: outputDirectory.appendingPathComponent("menu-panel-no-source.png"),
             options: .atomic
         )
-        try disabledSourceMenuData.write(
+        try disabledSourceMenu.data.write(
             to: outputDirectory.appendingPathComponent("menu-panel-disabled-source.png"),
             options: .atomic
         )
-        try loadingMenuData.write(
+        try loadingMenu.data.write(
             to: outputDirectory.appendingPathComponent("menu-panel-loading.png"),
             options: .atomic
         )
-        try allClearMenuData.write(
+        try allClearMenu.data.write(
             to: outputDirectory.appendingPathComponent("menu-panel-all-clear.png"),
             options: .atomic
         )
-        try filteredEmptyMenuData.write(
+        try filteredEmptyMenu.data.write(
             to: outputDirectory.appendingPathComponent("menu-panel-filtered-empty.png"),
             options: .atomic
         )
-        try actionErrorMenuData.write(
+        try actionErrorMenu.data.write(
             to: outputDirectory.appendingPathComponent("menu-panel-action-error.png"),
             options: .atomic
         )
-        try darkLargeTextMenuData.write(
+        try darkLargeTextMenu.data.write(
             to: outputDirectory.appendingPathComponent("menu-panel-dark-large-text.png"),
             options: .atomic
         )
@@ -258,6 +222,14 @@ final class LandingPageScreenshotTests: XCTestCase {
             to: outputDirectory.appendingPathComponent("settings-notifications.png"),
             options: .atomic
         )
+    }
+
+    private func renderMenuPanel(_ view: some View) throws -> (data: Data, size: CGSize) {
+        let size = NativeViewRenderer.fittingSize(
+            for: view,
+            maximumSize: CGSize(width: 1140, height: 520)
+        )
+        return (try NativeViewRenderer.pngData(for: view, size: size), size)
     }
 
     private func assertValidPNG(

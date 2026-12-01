@@ -89,12 +89,14 @@ provider confirms the command.
   from the same snapshot. Pending first checks are opt-in, counted as `P`,
   and never trigger notifications. A source outage remains visible. The
   panel MUST disclose excluded issues in its inline filter controls and allow
-  temporarily including them in the panel and counters.
+  temporarily including them in the panel and counters for the selected source.
+  Both views MUST edit the same saved conditions. Pattern editing stays in
+  source settings.
 
 ### Notifications
 
 - `NOTIFY-001` Notifications MUST be disabled by default. IssueLight MUST ask
-  macOS for notification access only after a person enables a source policy.
+  macOS for notification access only through the Allow Notifications button.
 - `NOTIFY-002` The first successful snapshot in an app session MUST establish
   a baseline without notifying. A later newly actionable issue or severity
   escalation MAY notify according to that source's selected policy. The summary

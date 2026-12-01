@@ -548,10 +548,10 @@ final class IssueLightModel: ObservableObject {
         displayedIssues().filter(\.requiresAttention)
     }
 
-    func displayedIssues(includeSourceExclusions: Bool = false) -> [MonitoringIssue] {
+    func displayedIssues(includeSourceExclusions: Bool = false, overrideFor sourceID: UUID? = nil) -> [MonitoringIssue] {
         sources.filter(\.isEnabled)
             .flatMap { source in
-                if includeSourceExclusions {
+                if includeSourceExclusions, sourceID == nil || source.id == sourceID {
                     return issuesEnabledForDisplay(for: source)
                 }
                 return visibleIssues(for: source)
@@ -569,8 +569,9 @@ final class IssueLightModel: ObservableObject {
         return source.issueFilter?.showPendingChecks == true ? issues : issues.filter { $0.severity != .pending }
     }
 
-    var activeIssueCount: Int {
-        sources.filter(\.isEnabled).reduce(0) { $0 + issuesEnabledForDisplay(for: $1).count }
+    func activeIssueCount(for sourceID: UUID? = nil) -> Int {
+        sources.filter { $0.isEnabled && (sourceID == nil || $0.id == sourceID) }
+            .reduce(0) { $0 + issuesEnabledForDisplay(for: $1).count }
     }
 
     var hasActiveSnapshot: Bool {

@@ -486,6 +486,7 @@ struct SourceSetupView: View {
             VStack(alignment: .leading, spacing: 12) {
                 activityView
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
                 if !model.connectionAttempts.isEmpty {
                     DisclosureGroup(
                         localized("Verbindungsversuche"),
@@ -496,7 +497,7 @@ struct SourceSetupView: View {
                                 HStack(spacing: 8) {
                                     Text(verbatim: attempt.endpoint)
                                         .font(.caption.monospaced())
-                                        .lineLimit(1)
+                                        .fixedSize(horizontal: false, vertical: true)
                                         .help(attempt.endpoint)
                                     Spacer(minLength: 8)
                                     Text(verbatim: attempt.route)
@@ -508,6 +509,7 @@ struct SourceSetupView: View {
                             }
                         }
                         .padding(.top, 4)
+                        .textSelection(.enabled)
                     }
                     .font(.caption)
                 }
@@ -665,12 +667,16 @@ struct ConnectionEndpointStatusView: View {
             Label("SSH", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         case .serverTrustBlocked(let message), .failed(let message):
-            Label(message, systemImage: "exclamationmark.circle.fill")
-                .foregroundStyle(.red)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: 260, alignment: .trailing)
-                .help(message)
+            Label {
+                Text(verbatim: message)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "exclamationmark.circle.fill")
+            }
+            .foregroundStyle(.red)
+            .frame(maxWidth: 350, alignment: .trailing)
+            .help(message)
         }
     }
 }
@@ -942,7 +948,7 @@ struct SourceIssueFilterEditor: View {
         VStack(alignment: .leading, spacing: 7) {
             Text(verbatim: title).font(.subheadline.weight(.semibold))
             ForEach(IssueFilterCondition.allCases, id: \.self) { condition in
-                let label = conditionTitle(condition)
+                let label = condition.localizedName(locale: locale)
                 Toggle(label, isOn: Binding(
                     get: { selection.wrappedValue.contains(condition) },
                     set: { enabled in
@@ -958,16 +964,6 @@ struct SourceIssueFilterEditor: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func conditionTitle(_ condition: IssueFilterCondition) -> String {
-        switch condition {
-        case .downtime: localized("Wartungszeit")
-        case .acknowledged: localized("Quittiert")
-        case .flapping: "Flapping"
-        case .notificationsDisabled: localized("Benachrichtigungen deaktiviert")
-        case .softState: "Soft State"
-        }
     }
 
     private func ruleOptions(_ rule: Binding<IssueExclusionPattern>) -> some View {

@@ -89,7 +89,7 @@ final class IssueLightModelTests: XCTestCase {
         XCTAssertTrue(saved)
         XCTAssertEqual(harness.model.displayedIssues().map(\.sourceID), [second.id])
         XCTAssertEqual(MenuBarIssueCounts(model: harness.model, filters: filters).compactText, "D:1")
-        XCTAssertEqual(harness.model.activeIssueCount, 2)
+        XCTAssertEqual(harness.model.activeIssueCount(), 2)
         XCTAssertFalse(harness.model.hasUnsavedChanges)
         let metrics = await script.metrics(for: first.id)
         XCTAssertEqual(metrics.loads, 1)
@@ -110,6 +110,15 @@ final class IssueLightModelTests: XCTestCase {
         XCTAssertTrue(harness.model.displayedIssues().isEmpty)
         XCTAssertEqual(MenuBarIssueCounts(model: harness.model, filters: filters).compactText, "")
         XCTAssertEqual(harness.model.snapshots.count, 2)
+        filters.sourceID = first.id.uuidString.lowercased()
+        filters.includesSourceExclusions = true
+        XCTAssertEqual(
+            harness.model.displayedIssues(includeSourceExclusions: true, overrideFor: filters.selectedSourceID).map(\.sourceID),
+            [first.id]
+        )
+        XCTAssertEqual(MenuBarIssueCounts(model: harness.model, filters: filters).compactText, "D:1")
+        filters.sourceID = second.id.uuidString.lowercased()
+        XCTAssertFalse(filters.includesSourceExclusions)
         let clearedSecond = await harness.model.saveIssueFilter(SourceIssueFilter(), for: second.id)
         XCTAssertTrue(clearedSecond)
 

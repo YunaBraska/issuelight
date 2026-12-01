@@ -315,6 +315,7 @@ final class IssueNotificationCoordinator: ObservableObject {
     let policyStore: IssueNotificationPolicyStore
 
     private let notificationCenter: IssueNotificationCenterClient
+    private var isRequestingAuthorization = false
     private var planner = IssueNotificationPlanner()
     private var sourceObservation: AnyCancellable?
     private var snapshotObservation: AnyCancellable?
@@ -404,6 +405,9 @@ final class IssueNotificationCoordinator: ObservableObject {
     }
 
     func requestAuthorization() async {
+        guard authorization == .notDetermined, !isRequestingAuthorization else { return }
+        isRequestingAuthorization = true
+        defer { isRequestingAuthorization = false }
         authorization = await notificationCenter.requestAuthorization()
     }
 
@@ -414,9 +418,6 @@ final class IssueNotificationCoordinator: ObservableObject {
             notificationCenter.remove(identifier: identifier)
         }
         policyStore.set(policy, for: sourceID)
-        if policy != .disabled, authorization == .notDetermined {
-            authorization = await notificationCenter.requestAuthorization()
-        }
         update(
             sources: sources,
             snapshots: snapshots,

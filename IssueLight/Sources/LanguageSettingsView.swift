@@ -165,6 +165,9 @@ struct NotificationSettingsView: View {
         .task {
             await coordinator.refreshAuthorizationStatus()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await coordinator.refreshAuthorizationStatus() }
+        }
     }
 }
 
@@ -179,22 +182,28 @@ struct NotificationSettingsContent: View {
     var body: some View {
         Form {
             Section {
-                HStack(spacing: 10) {
-                    Label {
-                        Text(verbatim: authorizationTitle)
-                    } icon: {
-                        Image(systemName: authorizationSymbol)
-                            .foregroundStyle(authorizationColor)
-                    }
-                    Spacer()
-                    if authorization == .notDetermined {
-                        Button {
-                            requestAuthorization()
-                        } label: {
-                            Text(verbatim: AppLocalization.string("Erlauben …", locale: locale))
-                        }
+                LabeledContent {
+                    switch authorization {
+                    case .notDetermined:
+                        Button(
+                            AppLocalization.string("Benachrichtigungen erlauben", locale: locale),
+                            action: requestAuthorization
+                        )
                         .accessibilityIdentifier("allow-notifications-button")
+                    case .authorized:
+                        Label {
+                            Text(verbatim: AppLocalization.string("Aktiv", locale: locale))
+                        } icon: {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                        }
+                        .accessibilityIdentifier("notifications-authorized")
+                    case .denied:
+                        Label(AppLocalization.string("In macOS deaktiviert", locale: locale), systemImage: "bell.slash")
+                            .foregroundStyle(.secondary)
                     }
+                } label: {
+                    Text(verbatim: AppLocalization.string("Benachrichtigungen", locale: locale))
                 }
                 if authorization == .denied {
                     Text(
@@ -205,9 +214,8 @@ struct NotificationSettingsContent: View {
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
                 }
-            } header: {
-                Text(verbatim: AppLocalization.string("Systemzugriff", locale: locale))
             }
 
             Section {
@@ -272,39 +280,6 @@ struct NotificationSettingsContent: View {
         }
         .formStyle(.grouped)
         .accessibilityIdentifier("notification-settings")
-    }
-
-    private var authorizationTitle: String {
-        switch authorization {
-        case .notDetermined:
-            return AppLocalization.string("Noch nicht erlaubt", locale: locale)
-        case .authorized:
-            return AppLocalization.string("Erlaubt", locale: locale)
-        case .denied:
-            return AppLocalization.string("In macOS deaktiviert", locale: locale)
-        }
-    }
-
-    private var authorizationSymbol: String {
-        switch authorization {
-        case .notDetermined:
-            return "bell.badge"
-        case .authorized:
-            return "checkmark.circle.fill"
-        case .denied:
-            return "exclamationmark.triangle.fill"
-        }
-    }
-
-    private var authorizationColor: Color {
-        switch authorization {
-        case .notDetermined:
-            return .secondary
-        case .authorized:
-            return .green
-        case .denied:
-            return .orange
-        }
     }
 }
 
@@ -453,8 +428,8 @@ struct AboutSettingsView: View {
                 Text(verbatim: copyrightText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
             }
+            .textSelection(.enabled)
             .frame(maxWidth: 620, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 8)

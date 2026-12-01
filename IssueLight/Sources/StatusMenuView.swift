@@ -89,8 +89,10 @@ extension MenuBarIssueCounts {
     @MainActor
     init(model: IssueLightModel, filters: PanelFilterSettings) {
         self.init(
-            issues: model.displayedIssues(includeSourceExclusions: filters.includesSourceExclusions)
-                .filter { $0.requiresAttention && filters.includesHost($0) },
+            issues: model.displayedIssues(
+                includeSourceExclusions: filters.includesSourceExclusions,
+                overrideFor: filters.selectedSourceID
+            ).filter { $0.requiresAttention && filters.includesHost($0) },
             unavailableSourceCount: model.failedSources.filter {
                 filters.sourceID.isEmpty || $0.source.id.uuidString.lowercased() == filters.sourceID
             }.count
@@ -107,8 +109,10 @@ struct StatusMenuView: View {
 
     var body: some View {
         let filtered = model.displayedIssues()
+        let selectedSource = filters.selectedSourceID
         let displayed = filters.includesSourceExclusions
-            ? model.displayedIssues(includeSourceExclusions: true) : filtered
+            ? model.displayedIssues(includeSourceExclusions: true, overrideFor: selectedSource) : filtered
+        let visibleCount = selectedSource.map { id in filtered.lazy.filter { $0.sourceID == id }.count } ?? filtered.count
         StatusMenuContent(
             hasConfiguredSource: model.hasConfiguredSource,
             hasEnabledSource: model.hasEnabledSource,
@@ -165,7 +169,9 @@ struct StatusMenuView: View {
                 pendingAction = PendingIssueAction(issue: issue, kind: .scheduleDowntime)
             },
             dismissActionError: model.dismissActionError,
-            sourceExcludedCount: model.activeIssueCount - filtered.count
+            sourceExcludedCount: model.activeIssueCount(for: selectedSource) - visibleCount,
+            sources: model.sources,
+            saveSourceFilter: model.saveIssueFilter
         )
         .onChange(of: model.sources.map(\.id), initial: true) { _, sourceIDs in
             filters.reconcile(
@@ -195,11 +201,6 @@ private struct PendingIssueAction: Identifiable {
 }
 
 struct StatusMenuContent: View {
-    private struct HoverDetail: Equatable {
-        let id: String
-        let text: String
-    }
-
     let hasConfiguredSource: Bool
     let hasEnabledSource: Bool
     let hasActiveSnapshot: Bool
@@ -224,14 +225,18 @@ struct StatusMenuContent: View {
     let requestDowntime: (MonitoringIssue) -> Void
     let dismissActionError: () -> Void
     var sourceExcludedCount = 0
+    var sources: [MonitoringSource] = []
+    var saveSourceFilter: ((SourceIssueFilter, UUID) async -> Bool)?
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var searchText = ""
     @State private var isShowingFilters = false
-    @State private var hoveredDetail: HoverDetail?
-    @State private var visibleHoverDetail: HoverDetail?
-
     var body: some View {
+        let columns = StatusPanelColumns(
+            sourceNames: sourceNames.values,
+            issues: actionableIssues + coveredIssues,
+            textScale: panelTextScale
+        )
         VStack(spacing: 0) {
             HStack(spacing: 9) {
                 if hasPanelRows {
@@ -250,7 +255,7 @@ struct StatusMenuContent: View {
                     ProgressView()
                         .controlSize(.small)
                 }
-                if hasPanelRows || filters.isActive || sourceExcludedCount > 0 {
+                if hasPanelRows || filters.isActive || sourceExcludedCount > 0 || !sources.isEmpty {
                     filterButton
                 }
                 Button(action: openSettings) {
@@ -294,42 +299,20 @@ struct StatusMenuContent: View {
                     sourceNames: sourceNames,
                     hasPendingIssues: actionableIssues.contains { $0.severity == .pending }
                         || coveredIssues.contains { $0.severity == .pending },
-                    sourceExcludedCount: sourceExcludedCount
+                    sourceExcludedCount: sourceExcludedCount,
+                    source: sourceForEditing,
+                    saveSourceFilter: saveSourceFilter
                 )
                 .fixedSize(horizontal: false, vertical: true)
                 Divider()
             }
 
-            issuePanel
+            issuePanel(columns: columns)
                 .frame(maxWidth: .infinity)
                 .frame(height: issuePanelHeight)
         }
-        .frame(width: 720)
+        .frame(width: columns.panelWidth)
         .background(Color(nsColor: .windowBackgroundColor))
-        .overlay(alignment: .bottomLeading) {
-            if let visibleHoverDetail {
-                Text(verbatim: visibleHoverDetail.text)
-                    .font(.callout)
-                    .lineLimit(6)
-                    .padding(9)
-                    .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
-                    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.quaternary))
-                    .padding(8)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-        .task(id: hoveredDetail) {
-            visibleHoverDetail = nil
-            guard let detail = hoveredDetail else { return }
-            do {
-                try await Task.sleep(for: .milliseconds(200))
-            } catch {
-                return
-            }
-            guard !Task.isCancelled, hoveredDetail == detail else { return }
-            visibleHoverDetail = detail
-        }
     }
 
     private var issuePanelHeight: CGFloat {
@@ -353,6 +336,11 @@ struct StatusMenuContent: View {
 
     private var hasPanelRows: Bool {
         !sourceFailures.isEmpty || !actionableIssues.isEmpty || !coveredIssues.isEmpty
+    }
+
+    private var sourceForEditing: MonitoringSource? {
+        if sources.count == 1 { return sources.first }
+        return sources.first { $0.id == filters.selectedSourceID }
     }
 
     private var issueRowHeight: CGFloat {
@@ -431,7 +419,10 @@ struct StatusMenuContent: View {
         let visibleHosts = Set(
             (actionableIssues + coveredIssues).map(PanelHostSelection.init(issue:))
         )
-        return visibleHosts.union(filters.excludedHosts).sorted { lhs, rhs in
+        let selectedSource = filters.selectedSourceID
+        return visibleHosts.union(filters.excludedHosts).filter {
+            selectedSource == nil || $0.sourceID == selectedSource
+        }.sorted { lhs, rhs in
             let lhsSource = sourceNames[lhs.sourceID] ?? ""
             let rhsSource = sourceNames[rhs.sourceID] ?? ""
             let sourceOrder = lhsSource.localizedCaseInsensitiveCompare(rhsSource)
@@ -443,7 +434,7 @@ struct StatusMenuContent: View {
     }
 
     @ViewBuilder
-    private var issuePanel: some View {
+    private func issuePanel(columns: StatusPanelColumns) -> some View {
         if !hasConfiguredSource {
             ContentUnavailableView(
                 AppLocalization.string("Keine Quelle konfiguriert", locale: locale),
@@ -478,14 +469,15 @@ struct StatusMenuContent: View {
                         ForEach(filteredSourceFailures) { failure in
                             StatusPanelSourceFailureRow(
                                 failure: failure,
-                                rowHeight: issueRowHeight
+                                rowHeight: issueRowHeight,
+                                sourceWidth: columns.source
                             )
                         }
                         ForEach(filteredActionableIssues) { issue in
-                            issueEntry(issue)
+                            issueEntry(issue, columns: columns)
                         }
                         ForEach(filteredCoveredIssues) { issue in
-                            issueEntry(issue)
+                            issueEntry(issue, columns: columns)
                         }
                     }
                 }
@@ -510,7 +502,7 @@ struct StatusMenuContent: View {
         }
     }
 
-    private func issueEntry(_ issue: MonitoringIssue) -> some View {
+    private func issueEntry(_ issue: MonitoringIssue, columns: StatusPanelColumns) -> some View {
         StatusPanelIssueEntry(
             issue: issue,
             sourceName: sourceNames[issue.sourceID] ?? AppLocalization.string("Unbekannte Quelle", locale: locale),
@@ -523,14 +515,7 @@ struct StatusMenuContent: View {
             requestAcknowledgement: { requestAcknowledgement(issue) },
             requestDowntime: { requestDowntime(issue) },
             rowHeight: issueRowHeight,
-            hoverDetail: { item, text in
-                let id = "\(issue.id):\(item)"
-                if let text {
-                    hoveredDetail = HoverDetail(id: id, text: text)
-                } else if hoveredDetail?.id == id {
-                    hoveredDetail = nil
-                }
-            }
+            columns: columns
         )
     }
 
@@ -542,14 +527,20 @@ struct PanelFilterControls: View {
     let sourceNames: [UUID: String]
     var hasPendingIssues = false
     var sourceExcludedCount = 0
+    var source: MonitoringSource?
+    var saveSourceFilter: ((SourceIssueFilter, UUID) async -> Bool)?
     @Environment(\.locale) private var locale
     @State private var hostSearch = ""
     @State private var showsHosts = false
+    @State private var isSavingSourceFilter = false
+    @State private var sourceFilterSaveFailed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                sourcePicker
+                if sourceNames.count > 1 {
+                    sourcePicker
+                }
                 severityPicker
                 coveragePicker
                 if filters.isActive {
@@ -560,15 +551,26 @@ struct PanelFilterControls: View {
                 }
             }
 
-            if sourceExcludedCount > 0 {
-                Toggle(isOn: $filters.includesSourceExclusions) {
-                    HStack(spacing: 4) {
-                        Text(verbatim: AppLocalization.string("Ausgeblendete Probleme anzeigen", locale: locale))
-                        Text(verbatim: "(\(sourceExcludedCount))").foregroundStyle(.secondary)
+            if source != nil || sourceExcludedCount > 0 {
+                HStack(spacing: 12) {
+                    if let source, let saveSourceFilter {
+                        sourceRuleMenu(for: source, save: saveSourceFilter)
+                    }
+                    if sourceExcludedCount > 0 {
+                        Toggle(isOn: $filters.includesSourceExclusions) {
+                            HStack(spacing: 4) {
+                                Text(verbatim: AppLocalization.string("Ausgeblendete Probleme anzeigen", locale: locale))
+                                Text(verbatim: "(\(sourceExcludedCount))").foregroundStyle(.secondary)
+                            }
+                        }
+                        .toggleStyle(.checkbox)
+                        .accessibilityIdentifier("toggle-source-exclusions")
                     }
                 }
-                .toggleStyle(.checkbox)
-                .accessibilityIdentifier("toggle-source-exclusions")
+            }
+            if sourceFilterSaveFailed {
+                Text(verbatim: AppLocalization.string("Filter konnten nicht gespeichert werden.", locale: locale))
+                    .foregroundStyle(.red)
             }
 
             if !hostOptions.isEmpty {
@@ -578,8 +580,9 @@ struct PanelFilterControls: View {
                     HStack(spacing: 4) {
                         Text(verbatim: AppLocalization.string("Hosts ausblenden", locale: locale))
                             .font(.subheadline.weight(.medium))
-                        if !filters.excludedHosts.isEmpty {
-                            Text(verbatim: "(\(filters.excludedHosts.count))")
+                        let hiddenCount = hostOptions.lazy.filter(filters.isHostExcluded).count
+                        if hiddenCount > 0 {
+                            Text(verbatim: "(\(hiddenCount))")
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
@@ -590,8 +593,64 @@ struct PanelFilterControls: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .onAppear { showsHosts = !filters.excludedHosts.isEmpty }
+        .onAppear { showsHosts = hostOptions.contains(where: filters.isHostExcluded) }
         .accessibilityIdentifier("filter-controls")
+    }
+
+    private func sourceRuleMenu(
+        for source: MonitoringSource,
+        save: @escaping (SourceIssueFilter, UUID) async -> Bool
+    ) -> some View {
+        let filter = Binding(
+            get: { source.issueFilter ?? SourceIssueFilter() },
+            set: { changed in
+                guard !isSavingSourceFilter else { return }
+                isSavingSourceFilter = true
+                sourceFilterSaveFailed = false
+                Task {
+                    sourceFilterSaveFailed = !(await save(changed, source.id))
+                    isSavingSourceFilter = false
+                }
+            }
+        )
+        return Menu {
+            Menu(AppLocalization.string("Hosts", locale: locale)) {
+                conditionToggles(filter.hostConditions)
+            }
+            Menu(AppLocalization.string("Services", locale: locale)) {
+                conditionToggles(filter.serviceConditions)
+                Divider()
+                Toggle(
+                    AppLocalization.string("Services bei Host-Wartung", locale: locale),
+                    isOn: filter.hideServicesOfHostsInDowntime
+                )
+            }
+            Divider()
+            Toggle(
+                AppLocalization.string("Ausstehende Prüfungen anzeigen", locale: locale),
+                isOn: filter.showPendingChecks
+            )
+        } label: {
+            Text(verbatim: AppLocalization.string("Probleme ausblenden", locale: locale))
+        }
+        .disabled(isSavingSourceFilter)
+        .accessibilityIdentifier("source-filter-menu")
+        .accessibilityHint(source.name)
+    }
+
+    private func conditionToggles(_ selection: Binding<Set<IssueFilterCondition>>) -> some View {
+        ForEach(IssueFilterCondition.allCases, id: \.self) { condition in
+            Toggle(condition.localizedName(locale: locale), isOn: Binding(
+                get: { selection.wrappedValue.contains(condition) },
+                set: { enabled in
+                    if enabled {
+                        selection.wrappedValue.insert(condition)
+                    } else {
+                        selection.wrappedValue.remove(condition)
+                    }
+                }
+            ))
+        }
     }
 
     private var hostPicker: some View {
@@ -693,6 +752,7 @@ struct PanelFilterControls: View {
 private struct StatusPanelSourceFailureRow: View {
     let failure: IssueLightModel.SourceFailure
     let rowHeight: CGFloat
+    let sourceWidth: CGFloat
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -701,15 +761,15 @@ private struct StatusPanelSourceFailureRow: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .frame(width: 100, alignment: .leading)
+                .frame(width: sourceWidth, alignment: .leading)
             Text(verbatim: AppLocalization.string("Status konnte nicht geladen werden", locale: locale))
                 .font(.callout.weight(.medium))
                 .lineLimit(1)
-                .frame(width: 214, alignment: .leading)
+                .layoutPriority(1)
             Text(verbatim: failure.message)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 10)
@@ -752,6 +812,7 @@ struct StatusActionErrorBanner: View {
                 .font(.callout)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
             Button(action: dismiss) {
                 Image(systemName: "xmark")
                     .frame(width: 24, height: 24)
@@ -803,7 +864,7 @@ private struct StatusPanelIssueEntry: View {
     let requestAcknowledgement: () -> Void
     let requestDowntime: () -> Void
     let rowHeight: CGFloat
-    let hoverDetail: (String, String?) -> Void
+    let columns: StatusPanelColumns
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -812,7 +873,7 @@ private struct StatusPanelIssueEntry: View {
                 StatusPanelIssueRow(
                     issue: issue,
                     sourceName: sourceName,
-                    hoverDetail: { hoverDetail("issue", $0) }
+                    columns: columns
                 )
                 .pointerHoverFeedback(cornerRadius: 0)
             }
@@ -853,6 +914,13 @@ private struct StatusPanelIssueEntry: View {
         }
         .overlay(alignment: .bottom) { Divider().padding(.leading, 34) }
         .contextMenu {
+            Button(AppLocalization.string("Problemdetails kopieren", locale: locale), systemImage: "doc.on.doc") {
+                let details = [sourceName, issue.hostName, issue.serviceName, issue.summary]
+                    .compactMap { $0 }
+                    .joined(separator: "\n")
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(details, forType: .string)
+            }
             if let openSSH {
                 Button("SSH für überwachten Host", systemImage: "terminal", action: openSSH)
             }
@@ -876,8 +944,7 @@ private struct StatusPanelIssueEntry: View {
         }
         .buttonStyle(.borderless)
         .disabled(!enabled)
-        .onHover { hoverDetail(systemImage, $0 ? title : nil) }
-        .onDisappear { hoverDetail(systemImage, nil) }
+        .help(title)
         .accessibilityLabel(title)
     }
 }
@@ -998,10 +1065,58 @@ struct IssueActionInputFields: View {
     }
 }
 
+struct StatusPanelColumns {
+    let panelWidth: CGFloat
+    let source: CGFloat
+    let host: CGFloat
+    let service: CGFloat
+    let duration: CGFloat
+    let attempt: CGFloat
+    let coverage: CGFloat
+
+    init(
+        sourceNames: some Sequence<String>,
+        issues: [MonitoringIssue],
+        textScale: CGFloat,
+        screenWidth: CGFloat = NSScreen.main?.visibleFrame.width ?? 1140
+    ) {
+        let sourceWidth = Self.width(sourceNames, font: .systemFont(ofSize: 11 * textScale, weight: .semibold), max: 180)
+        let nameFont = NSFont.systemFont(ofSize: 13 * textScale, weight: .medium)
+        let hostWidth = Self.width(issues.lazy.map(\.hostName), font: nameFont, max: 245)
+        let serviceWidth = Self.width(
+            issues.lazy.filter { $0.kind == .service }.map(\.displayName),
+            font: nameFont,
+            max: 270
+        )
+        duration = issues.contains { $0.stateChangedAt != nil } ? ceil(70 * textScale) : 0
+        attempt = issues.contains { $0.checkAttempt != nil && $0.maxCheckAttempts != nil } ? ceil(42 * textScale) : 0
+        coverage = issues.contains { $0.isAcknowledged || $0.isInDowntime } ? 18 : 0
+
+        let nameWidth = sourceWidth + hostWidth + serviceWidth
+        let fixedWidth = 154 + duration + attempt + coverage
+        panelWidth = min(1140, screenWidth, max(720, fixedWidth + nameWidth + 280))
+        let nameBudget = max(0, panelWidth - fixedWidth - 170)
+        let scale = nameWidth > nameBudget ? nameBudget / nameWidth : 1
+        source = floor(sourceWidth * scale)
+        host = floor(hostWidth * scale)
+        service = floor(serviceWidth * scale)
+    }
+
+    private static func width(_ labels: some Sequence<String>, font: NSFont, max: CGFloat) -> CGFloat {
+        var width: CGFloat = 0
+        var measured = Set<String>()
+        for label in labels where !label.isEmpty && measured.insert(label).inserted {
+            width = Swift.max(width, ceil((label as NSString).size(withAttributes: [.font: font]).width) + 4)
+            if width >= max { return max }
+        }
+        return width
+    }
+}
+
 private struct StatusPanelIssueRow: View {
     let issue: MonitoringIssue
     let sourceName: String
-    let hoverDetail: (String?) -> Void
+    let columns: StatusPanelColumns
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -1010,38 +1125,55 @@ private struct StatusPanelIssueRow: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .frame(width: 100, alignment: .leading)
-            Text(verbatim: title)
+                .frame(width: columns.source, alignment: .leading)
+                .help(sourceName)
+            Text(verbatim: issue.hostName)
                 .font(.callout.weight(.medium))
                 .lineLimit(1)
-                .frame(width: 214, alignment: .leading)
+                .frame(width: columns.host, alignment: .leading)
+                .help(issue.hostName)
+            if columns.service > 0 {
+                Text(verbatim: issue.kind == .service ? issue.displayName : "")
+                    .font(.callout.weight(.medium))
+                    .lineLimit(1)
+                    .frame(width: columns.service, alignment: .leading)
+                    .help(issue.kind == .service ? issue.displayName : "")
+            }
             Text(verbatim: summaryText)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let durationText {
-                Text(verbatim: durationText)
+                .help([checkStateText, summaryText].compactMap { $0 }.joined(separator: "\n"))
+            if columns.duration > 0 {
+                Text(verbatim: durationText ?? "")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .frame(width: 58, alignment: .trailing)
+                    .lineLimit(1)
+                    .frame(width: columns.duration, alignment: .trailing)
             }
-            if let attemptText {
-                Text(verbatim: attemptText)
+            if columns.attempt > 0 {
+                Text(verbatim: attemptText ?? "")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .frame(width: 30, alignment: .trailing)
+                    .lineLimit(1)
+                    .frame(width: columns.attempt, alignment: .trailing)
             }
-            if issue.isAcknowledged || issue.isInDowntime {
-                Image(systemName: issue.isInDowntime ? "calendar.badge.clock" : "checkmark.message")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 18)
+            if columns.coverage > 0 {
+                Group {
+                    if issue.isAcknowledged || issue.isInDowntime {
+                        Image(systemName: issue.isInDowntime ? "calendar.badge.clock" : "checkmark.message")
+                            .foregroundStyle(.secondary)
+                            .help(coverageText)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(width: columns.coverage)
             }
         }
         .padding(.leading, 10)
         .contentShape(Rectangle())
-        .onHover { hoverDetail($0 ? hoverText : nil) }
-        .onDisappear { hoverDetail(nil) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
@@ -1103,13 +1235,6 @@ private struct StatusPanelIssueRow: View {
         }
     }
 
-    private var hoverText: String {
-        [sourceName, severityText, checkStateText, title, issue.summary]
-            .compactMap { $0 }
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n")
-    }
-
     private var checkStateText: String? {
         guard issue.severity != .pending else { return nil }
         return issue.activity.isSoftState.map { $0 ? "Soft State" : "Hard State" }
@@ -1132,6 +1257,18 @@ private extension MonitoringSeverity {
         case .unknown: return .purple
         case .warning: return .yellow
         case .pending: return .secondary
+        }
+    }
+}
+
+extension IssueFilterCondition {
+    func localizedName(locale: Locale) -> String {
+        switch self {
+        case .downtime: AppLocalization.string("Wartungszeit", locale: locale)
+        case .acknowledged: AppLocalization.string("Quittiert", locale: locale)
+        case .flapping: "Flapping"
+        case .notificationsDisabled: AppLocalization.string("Benachrichtigungen deaktiviert", locale: locale)
+        case .softState: "Soft State"
         }
     }
 }

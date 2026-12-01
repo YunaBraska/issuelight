@@ -353,15 +353,15 @@ final class StatusMenuInteractionTests: XCTestCase {
         XCTAssertTrue(quitApplication)
     }
 
-    func testCompactPanelUsesOnlyContentHeightAndQuickActionsRespondToDirectPointerClicks() {
+    func testPanelWidensForLongNamesAndQuickActionsRemainClickable() throws {
         let sourceID = UUID()
         let issue = MonitoringIssue(
             sourceID: sourceID,
             nativeID: "db-01!Disk",
             kind: .service,
-            hostName: "db-01",
-            serviceName: "Disk",
-            displayName: "Disk",
+            hostName: "production-europe-west-database-03",
+            serviceName: "PostgreSQL replication slot lag",
+            displayName: "PostgreSQL replication slot lag",
             severity: .critical,
             summary: "CRITICAL: the replication queue has exceeded its safe operating threshold for twelve minutes",
             stateChangedAt: Date(timeIntervalSinceNow: -180),
@@ -380,7 +380,7 @@ final class StatusMenuInteractionTests: XCTestCase {
             hasActiveSnapshot: true,
             actionableIssues: [issue],
             coveredIssues: [],
-            sourceNames: [sourceID: "Production"],
+            sourceNames: [sourceID: "Production Europe West"],
             sourceFailures: [],
             filters: PanelFilterSettings(
                 defaults: UserDefaults(suiteName: "StatusMenuInteractionTests.\(UUID().uuidString)")!
@@ -406,23 +406,52 @@ final class StatusMenuInteractionTests: XCTestCase {
 
         let fittedSize = NativeViewRenderer.fittingSize(
             for: view,
-            maximumSize: CGSize(width: 720, height: 520)
+            maximumSize: CGSize(width: 1140, height: 520)
         )
         let largerTextSize = NativeViewRenderer.fittingSize(
             for: view.environment(\.dynamicTypeSize, .accessibility1),
-            maximumSize: CGSize(width: 720, height: 520)
+            maximumSize: CGSize(width: 1140, height: 520)
         )
         NativeViewRenderer.click(CGPoint(x: 300, y: 19), in: view, size: fittedSize)
-        NativeViewRenderer.click(CGPoint(x: 644, y: 19), in: view, size: fittedSize)
-        NativeViewRenderer.click(CGPoint(x: 672, y: 19), in: view, size: fittedSize)
-        NativeViewRenderer.click(CGPoint(x: 700, y: 19), in: view, size: fittedSize)
+        NativeViewRenderer.click(CGPoint(x: fittedSize.width - 76, y: 19), in: view, size: fittedSize)
+        NativeViewRenderer.click(CGPoint(x: fittedSize.width - 48, y: 19), in: view, size: fittedSize)
+        NativeViewRenderer.click(CGPoint(x: fittedSize.width - 20, y: 19), in: view, size: fittedSize)
 
+        XCTAssertGreaterThan(fittedSize.width, 720)
         XCTAssertEqual(fittedSize.height, 88, accuracy: 1)
         XCTAssertGreaterThan(largerTextSize.height, fittedSize.height)
         XCTAssertEqual(opened, 1)
         XCTAssertEqual(rechecked, 1)
         XCTAssertEqual(acknowledged, 1)
         XCTAssertEqual(scheduledDowntime, 1)
+        if let path = ProcessInfo.processInfo.environment["ISSUELIGHT_WIDE_PANEL_SCREENSHOT_PATH"] {
+            try NativeViewRenderer.pngData(for: view, size: fittedSize)
+                .write(to: URL(fileURLWithPath: path), options: .atomic)
+        }
+    }
+
+    func testNotificationPermissionButtonIsReplacedByActiveStatus() throws {
+        let size = CGSize(width: 620, height: 370)
+        var permissionRequests = 0
+        let authorizationViews = [IssueNotificationAuthorization.notDetermined, .authorized, .denied]
+        for (index, authorization) in authorizationViews.enumerated() {
+            let view = NotificationSettingsContent(
+                sources: [],
+                authorization: authorization,
+                policy: { _ in .disabled },
+                setPolicy: { _, _ in },
+                requestAuthorization: { permissionRequests += 1 }
+            )
+            .environment(\.locale, Locale(identifier: "en"))
+            .environment(\.colorScheme, .light)
+
+            NativeViewRenderer.click(CGPoint(x: 520, y: 335), in: view, size: size)
+            XCTAssertEqual(permissionRequests, 1)
+            if let directory = ProcessInfo.processInfo.environment["ISSUELIGHT_NOTIFICATION_SCREENSHOT_DIR"] {
+                try NativeViewRenderer.pngData(for: view, size: size)
+                    .write(to: URL(fileURLWithPath: directory).appendingPathComponent("Notifications-\(index).png"))
+            }
+        }
     }
 
     func testHostExclusionFiltersPanelRowsAndMenuBarCountsTogether() {
