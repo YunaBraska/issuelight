@@ -73,6 +73,9 @@ targets:
   IssueLightAppStore:
     templates:
       - IssueLightApplication
+    info:
+      properties:
+        ITSAppUsesNonExemptEncryption: false
     dependencies:
       - package: IssueLightCore
     settings:
