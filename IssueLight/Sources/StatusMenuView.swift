@@ -176,7 +176,7 @@ struct StatusMenuView: View {
             visibleScreenSize: visibleScreenSize ?? NSScreen.main?.visibleFrame.size
         )
         .background {
-            StatusMenuScreenObserver { size in
+            StatusMenuWindowPlacement { size in
                 if visibleScreenSize != size { visibleScreenSize = size }
             }
             .frame(width: 0, height: 0)
@@ -202,7 +202,7 @@ struct StatusMenuView: View {
     }
 }
 
-private struct StatusMenuScreenObserver: NSViewRepresentable {
+struct StatusMenuWindowPlacement: NSViewRepresentable {
     let update: (CGSize) -> Void
 
     func makeNSView(context: Context) -> ScreenView {
@@ -217,31 +217,51 @@ private struct StatusMenuScreenObserver: NSViewRepresentable {
 
     final class ScreenView: NSView {
         var update: ((CGSize) -> Void)?
+        private var placementPending = false
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             let center = NotificationCenter.default
             center.removeObserver(self)
             guard let window else { return }
+            for name in [
+                NSWindow.didBecomeKeyNotification, NSWindow.didMoveNotification,
+                NSWindow.didResizeNotification, NSWindow.didChangeScreenNotification,
+            ] {
+                center.addObserver(self, selector: #selector(placementDidChange(_:)), name: name, object: window)
+            }
             center.addObserver(
-                self, selector: #selector(screenDidChange(_:)),
-                name: NSWindow.didChangeScreenNotification, object: window
-            )
-            center.addObserver(
-                self, selector: #selector(screenDidChange(_:)),
+                self, selector: #selector(placementDidChange(_:)),
                 name: NSApplication.didChangeScreenParametersNotification, object: nil
             )
-            reportSize()
+            schedulePlacement()
         }
 
-        @objc private func screenDidChange(_: NSNotification) {
-            reportSize()
+        @objc private func placementDidChange(_: NSNotification) {
+            schedulePlacement()
         }
 
-        private func reportSize() {
+        private func schedulePlacement() {
+            guard !placementPending else { return }
+            placementPending = true
             DispatchQueue.main.async { [weak self] in
-                guard let self, let screen = window?.screen else { return }
-                update?(screen.visibleFrame.size)
+                guard let self else { return }
+                placementPending = false
+                guard let window, let screen = window.screen ?? NSScreen.main else { return }
+                let visible = screen.visibleFrame
+                let frame = window.frame
+                let width = min(frame.width, visible.width)
+                let height = min(frame.height, visible.height)
+                let fitted = NSRect(
+                    x: min(max(frame.minX, visible.minX), visible.maxX - width),
+                    y: min(max(frame.minY, visible.minY), visible.maxY - height),
+                    width: width,
+                    height: height
+                )
+                if fitted != frame {
+                    window.setFrame(fitted, display: window.isVisible)
+                }
+                update?(visible.size)
             }
         }
     }

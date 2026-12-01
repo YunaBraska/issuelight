@@ -5,6 +5,35 @@ import XCTest
 
 @MainActor
 final class StatusMenuInteractionTests: XCTestCase {
+    func testMenuPanelWindowFitsScreenOnOpenMoveAndResize() throws {
+        let screen = try XCTUnwrap(NSScreen.main)
+        let visible = screen.visibleFrame
+        let initial = NSRect(x: visible.minX - 100, y: visible.midY, width: 300, height: 100)
+        let window = NSWindow(contentRect: initial, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.alphaValue = 0
+        window.contentView = NSHostingView(rootView: Color.clear.background {
+            StatusMenuWindowPlacement { _ in }.frame(width: 0, height: 0)
+        })
+        window.setFrame(initial, display: false)
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        XCTAssertEqual(window.frame.origin, NSPoint(x: visible.minX, y: initial.minY))
+
+        window.setFrameOrigin(NSPoint(x: visible.maxX - 200, y: visible.maxY - 30))
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        XCTAssertEqual(window.frame.maxX, visible.maxX, accuracy: 1)
+        XCTAssertEqual(window.frame.maxY, visible.maxY, accuracy: 1)
+
+        window.setFrame(NSRect(
+            x: visible.minX - 30, y: visible.minY - 30,
+            width: visible.width + 60, height: visible.height + 60
+        ), display: false)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        XCTAssertEqual(window.frame, visible)
+    }
+
     func testMenuBarLighthouseUsesVisibleNativeTemplateImage() throws {
         let image = try XCTUnwrap(
             IssueLightResources.bundle
