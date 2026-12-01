@@ -19,14 +19,6 @@ concurrency:
 
 jobs:
   snapshot:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_swift_snapshot.yml@a82a11748741ed00274ecda9f9063e071bf3914f
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_swift_snapshot.yml@a60d8929f08d36f4909b19823bb8f81ef0e83b66
     with:
       ref: ${{ github.sha }}
-
-  testflight:
-    needs: snapshot
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_apple_testflight.yml@a82a11748741ed00274ecda9f9063e071bf3914f
-    with:
-      app_name: IssueLight
-      bundle_id: berlin.yuna.issuelight
-    secrets: inherit
