@@ -227,7 +227,7 @@ final class LandingPageScreenshotTests: XCTestCase {
     private func renderMenuPanel(_ view: some View) throws -> (data: Data, size: CGSize) {
         let size = NativeViewRenderer.fittingSize(
             for: view,
-            maximumSize: CGSize(width: 1140, height: 520)
+            maximumSize: CGSize(width: 1260, height: 520)
         )
         return (try NativeViewRenderer.pngData(for: view, size: size), size)
     }

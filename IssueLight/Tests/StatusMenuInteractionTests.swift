@@ -298,7 +298,8 @@ final class StatusMenuInteractionTests: XCTestCase {
             requestAcknowledgement: { _ in },
             requestDowntime: { _ in },
             dismissActionError: {},
-            sourceExcludedCount: 6
+            sourceExcludedCount: 6,
+            visibleScreenSize: CGSize(width: 744, height: 324)
         )
         .environment(\.locale, Locale(identifier: "de"))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -363,7 +364,7 @@ final class StatusMenuInteractionTests: XCTestCase {
             serviceName: "PostgreSQL replication slot lag",
             displayName: "PostgreSQL replication slot lag",
             severity: .critical,
-            summary: "CRITICAL: the replication queue has exceeded its safe operating threshold for twelve minutes",
+            summary: "CRITICAL: the replication queue has exceeded its safe operating threshold for twelve minutes. The replica is 532 MB behind the primary.",
             stateChangedAt: Date(timeIntervalSinceNow: -180),
             checkAttempt: 3,
             maxCheckAttempts: 4,
@@ -399,25 +400,26 @@ final class StatusMenuInteractionTests: XCTestCase {
             performRecheck: { _ in rechecked += 1 },
             requestAcknowledgement: { _ in acknowledged += 1 },
             requestDowntime: { _ in scheduledDowntime += 1 },
-            dismissActionError: {}
+            dismissActionError: {},
+            visibleScreenSize: CGSize(width: 1440, height: 900)
         )
         .environment(\.locale, Locale(identifier: "de_DE"))
         .environment(\.colorScheme, .light)
 
         let fittedSize = NativeViewRenderer.fittingSize(
             for: view,
-            maximumSize: CGSize(width: 1140, height: 520)
+            maximumSize: CGSize(width: 1260, height: 520)
         )
         let largerTextSize = NativeViewRenderer.fittingSize(
             for: view.environment(\.dynamicTypeSize, .accessibility1),
-            maximumSize: CGSize(width: 1140, height: 520)
+            maximumSize: CGSize(width: 1260, height: 520)
         )
         NativeViewRenderer.click(CGPoint(x: 300, y: 19), in: view, size: fittedSize)
         NativeViewRenderer.click(CGPoint(x: fittedSize.width - 76, y: 19), in: view, size: fittedSize)
         NativeViewRenderer.click(CGPoint(x: fittedSize.width - 48, y: 19), in: view, size: fittedSize)
         NativeViewRenderer.click(CGPoint(x: fittedSize.width - 20, y: 19), in: view, size: fittedSize)
 
-        XCTAssertGreaterThan(fittedSize.width, 720)
+        XCTAssertGreaterThan(fittedSize.width, 1140)
         XCTAssertEqual(fittedSize.height, 88, accuracy: 1)
         XCTAssertGreaterThan(largerTextSize.height, fittedSize.height)
         XCTAssertEqual(opened, 1)

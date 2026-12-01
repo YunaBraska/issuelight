@@ -106,6 +106,7 @@ struct StatusMenuView: View {
     @ObservedObject var filters: PanelFilterSettings
     @Environment(\.openSettings) private var openSettings
     @State private var pendingAction: PendingIssueAction?
+    @State private var visibleScreenSize: CGSize?
 
     var body: some View {
         let filtered = model.displayedIssues()
@@ -171,8 +172,15 @@ struct StatusMenuView: View {
             dismissActionError: model.dismissActionError,
             sourceExcludedCount: model.activeIssueCount(for: selectedSource) - visibleCount,
             sources: model.sources,
-            saveSourceFilter: model.saveIssueFilter
+            saveSourceFilter: model.saveIssueFilter,
+            visibleScreenSize: visibleScreenSize ?? NSScreen.main?.visibleFrame.size
         )
+        .background {
+            StatusMenuScreenObserver { size in
+                if visibleScreenSize != size { visibleScreenSize = size }
+            }
+            .frame(width: 0, height: 0)
+        }
         .onChange(of: model.sources.map(\.id), initial: true) { _, sourceIDs in
             filters.reconcile(
                 sourceIDs: Set(sourceIDs),
@@ -190,6 +198,51 @@ struct StatusMenuView: View {
         }
         .sheet(item: $pendingAction, onDismiss: { pendingAction = nil }) { pendingAction in
             IssueActionSheet(model: model, pendingAction: pendingAction)
+        }
+    }
+}
+
+private struct StatusMenuScreenObserver: NSViewRepresentable {
+    let update: (CGSize) -> Void
+
+    func makeNSView(context: Context) -> ScreenView {
+        let view = ScreenView()
+        view.update = update
+        return view
+    }
+
+    func updateNSView(_ view: ScreenView, context: Context) {
+        view.update = update
+    }
+
+    final class ScreenView: NSView {
+        var update: ((CGSize) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self)
+            guard let window else { return }
+            center.addObserver(
+                self, selector: #selector(screenDidChange(_:)),
+                name: NSWindow.didChangeScreenNotification, object: window
+            )
+            center.addObserver(
+                self, selector: #selector(screenDidChange(_:)),
+                name: NSApplication.didChangeScreenParametersNotification, object: nil
+            )
+            reportSize()
+        }
+
+        @objc private func screenDidChange(_: NSNotification) {
+            reportSize()
+        }
+
+        private func reportSize() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let screen = window?.screen else { return }
+                update?(screen.visibleFrame.size)
+            }
         }
     }
 }
@@ -227,15 +280,18 @@ struct StatusMenuContent: View {
     var sourceExcludedCount = 0
     var sources: [MonitoringSource] = []
     var saveSourceFilter: ((SourceIssueFilter, UUID) async -> Bool)?
+    var visibleScreenSize: CGSize? = NSScreen.main?.visibleFrame.size
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var searchText = ""
     @State private var isShowingFilters = false
     var body: some View {
+        let panelHeightLimit = max(0, (visibleScreenSize?.height ?? 768) - 24)
         let columns = StatusPanelColumns(
             sourceNames: sourceNames.values,
             issues: actionableIssues + coveredIssues,
-            textScale: panelTextScale
+            textScale: panelTextScale,
+            availableWidth: max(0, (visibleScreenSize?.width ?? 1284) - 24)
         )
         VStack(spacing: 0) {
             HStack(spacing: 9) {
@@ -284,35 +340,48 @@ struct StatusMenuContent: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
+            .fixedSize(horizontal: false, vertical: true)
 
             Divider()
 
             if let actionError {
                 StatusActionErrorBanner(message: actionError, dismiss: dismissActionError)
+                    .fixedSize(horizontal: false, vertical: true)
                 Divider()
             }
 
             if isShowingFilters {
-                PanelFilterControls(
-                    filters: filters,
-                    hostOptions: hostOptions,
-                    sourceNames: sourceNames,
-                    hasPendingIssues: actionableIssues.contains { $0.severity == .pending }
-                        || coveredIssues.contains { $0.severity == .pending },
-                    sourceExcludedCount: sourceExcludedCount,
-                    source: sourceForEditing,
-                    saveSourceFilter: saveSourceFilter
-                )
-                .fixedSize(horizontal: false, vertical: true)
+                let controls = filterControls
+                ViewThatFits(in: .vertical) {
+                    controls.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { controls }
+                }
+                .frame(maxHeight: floor(panelHeightLimit / 2))
+                .layoutPriority(1)
                 Divider()
             }
 
             issuePanel(columns: columns)
                 .frame(maxWidth: .infinity)
-                .frame(height: issuePanelHeight)
+                .frame(idealHeight: issuePanelHeight, maxHeight: issuePanelHeight)
         }
         .frame(width: columns.panelWidth)
+        .frame(maxHeight: panelHeightLimit, alignment: .top)
+        .fixedSize(horizontal: false, vertical: true)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private var filterControls: some View {
+        PanelFilterControls(
+            filters: filters,
+            hostOptions: hostOptions,
+            sourceNames: sourceNames,
+            hasPendingIssues: actionableIssues.contains { $0.severity == .pending }
+                || coveredIssues.contains { $0.severity == .pending },
+            sourceExcludedCount: sourceExcludedCount,
+            source: sourceForEditing,
+            saveSourceFilter: saveSourceFilter
+        )
     }
 
     private var issuePanelHeight: CGFloat {
@@ -1078,7 +1147,7 @@ struct StatusPanelColumns {
         sourceNames: some Sequence<String>,
         issues: [MonitoringIssue],
         textScale: CGFloat,
-        screenWidth: CGFloat = NSScreen.main?.visibleFrame.width ?? 1140
+        availableWidth: CGFloat
     ) {
         let sourceWidth = Self.width(sourceNames, font: .systemFont(ofSize: 11 * textScale, weight: .semibold), max: 180)
         let nameFont = NSFont.systemFont(ofSize: 13 * textScale, weight: .medium)
@@ -1092,10 +1161,17 @@ struct StatusPanelColumns {
         attempt = issues.contains { $0.checkAttempt != nil && $0.maxCheckAttempts != nil } ? ceil(42 * textScale) : 0
         coverage = issues.contains { $0.isAcknowledged || $0.isInDowntime } ? 18 : 0
 
+        let messageWidth = Self.width(
+            issues.lazy.map(\.summary),
+            font: .systemFont(ofSize: 13 * textScale),
+            max: 480
+        )
         let nameWidth = sourceWidth + hostWidth + serviceWidth
         let fixedWidth = 154 + duration + attempt + coverage
-        panelWidth = min(1140, screenWidth, max(720, fixedWidth + nameWidth + 280))
-        let nameBudget = max(0, panelWidth - fixedWidth - 170)
+        panelWidth = min(1260, availableWidth, max(720, fixedWidth + nameWidth + max(300, messageWidth)))
+        let textWidth = max(0, panelWidth - fixedWidth)
+        let messageReserve = min(max(210, messageWidth), 320, textWidth * 0.52)
+        let nameBudget = textWidth - messageReserve
         let scale = nameWidth > nameBudget ? nameBudget / nameWidth : 1
         source = floor(sourceWidth * scale)
         host = floor(hostWidth * scale)
