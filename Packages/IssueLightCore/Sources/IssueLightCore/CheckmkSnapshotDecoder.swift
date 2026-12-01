@@ -123,7 +123,7 @@ struct CheckmkSnapshotDecoder {
             activity: .init(
                 isFlapping: details.isFlapping.flatMap { [0, 1].contains($0) ? $0 == 1 : nil },
                 notificationsEnabled: details.notificationsEnabled.flatMap { [0, 1].contains($0) ? $0 == 1 : nil },
-                isSoftState: (details.stateType).map { $0 == 0 },
+                isSoftState: MonitoringIssueActivity.softState(from: details.stateType),
                 hostIsInDowntime: (details.hostScheduledDowntimeDepth).map { $0 > 0 }
             )
         )

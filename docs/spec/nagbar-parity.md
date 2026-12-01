@@ -29,7 +29,7 @@ remains a manual installed-app validation item.
 | SSH and RDP target actions | Done | Done | Keep them optional per source and use the operating system's registered URL handlers. |
 | SSH port forwarding | Partial | Done for API and reachability checks, plus HTTP web targets | Try direct first, then reuse one source-owned OpenSSH SOCKS5 session. API TLS keeps its original hostname. External-browser HTTPS remains direct-only because rewriting the hostname would invalidate certificate identity checks. |
 | Native notifications | Done | Done | Disabled by default, explicit per-source severity policies, first-snapshot suppression, escalation detection, stable source summaries, recovery cleanup, and private banner content. |
-| Audible alarms and status flashing | Done | Dismissed | They create noise and accessibility problems. Native notifications are the replacement. |
+| Status change feedback | Done | Done | One short severity pulse follows a menu-bar change and respects Reduce Motion. |
 | Configurable refresh interval | Done | Partial | IssueLight owns one conservative refresh loop. A small preset choice is reasonable only if measured deployments need it. |
 | Keychain credentials | Partial | Done | Passwords, API keys, and identity references remain in macOS Keychain. Public source JSON contains no secrets. |
 | TLS verification controls | Partial | Done | System trust by default, private CA, exact leaf pin, and an explicit per-source insecure mode. |

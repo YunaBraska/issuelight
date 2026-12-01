@@ -45,10 +45,9 @@ public actor KeychainIdentityCatalog {
         ]
 
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(
-            (accessContext?.matching(query) ?? query) as CFDictionary,
-            &result
-        )
+        let status = try KeychainInteraction.fail.withLegacyAccess(onError: KeychainIdentityCatalogError.unexpectedStatus) {
+            SecItemCopyMatching((accessContext?.matching(query) ?? query) as CFDictionary, &result)
+        }
         if status == errSecItemNotFound {
             return []
         }
@@ -86,10 +85,9 @@ public actor KeychainIdentityCatalog {
         ]
 
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(
-            (accessContext?.matching(query) ?? query) as CFDictionary,
-            &result
-        )
+        let status = try interaction.withLegacyAccess(onError: KeychainIdentityCatalogError.unexpectedStatus) {
+            SecItemCopyMatching((accessContext?.matching(query) ?? query) as CFDictionary, &result)
+        }
         if status == errSecItemNotFound {
             if let accessContext {
                 var fallbackQuery: [String: Any] = [
@@ -101,10 +99,9 @@ public actor KeychainIdentityCatalog {
                     fallbackQuery[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUISkip
                 }
                 var fallbackResult: CFTypeRef?
-                let fallbackStatus = SecItemCopyMatching(
-                    accessContext.matching(fallbackQuery) as CFDictionary,
-                    &fallbackResult
-                )
+                let fallbackStatus = try interaction.withLegacyAccess(onError: KeychainIdentityCatalogError.unexpectedStatus) {
+                    SecItemCopyMatching(accessContext.matching(fallbackQuery) as CFDictionary, &fallbackResult)
+                }
                 if fallbackStatus == errSecSuccess, let identities = fallbackResult as? [SecIdentity] {
                     let identity = identities.first { identity in
                         (try? persistentReference(for: identity)) == reference
@@ -140,7 +137,9 @@ public actor KeychainIdentityCatalog {
             options[kSecImportExportKeychain as String] = accessContext.keychain
         }
         var rawItems: CFArray?
-        let status = SecPKCS12Import(data as CFData, options as CFDictionary, &rawItems)
+        let status = try KeychainInteraction.allow.withLegacyAccess(onError: KeychainIdentityCatalogError.unexpectedStatus) {
+            SecPKCS12Import(data as CFData, options as CFDictionary, &rawItems)
+        }
         guard status == errSecSuccess else {
             throw KeychainIdentityCatalogError.unexpectedStatus(status)
         }
@@ -173,10 +172,9 @@ public actor KeychainIdentityCatalog {
         ]
 
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(
-            (accessContext?.matching(query) ?? query) as CFDictionary,
-            &result
-        )
+        let status = try KeychainInteraction.fail.withLegacyAccess(onError: KeychainIdentityCatalogError.unexpectedStatus) {
+            SecItemCopyMatching((accessContext?.matching(query) ?? query) as CFDictionary, &result)
+        }
         if status == errSecInteractionNotAllowed {
             throw KeychainIdentityCatalogError.interactionNotAllowed
         }

@@ -9,11 +9,11 @@ final class SourceSecurityInteractionTests: XCTestCase {
         let model = IssueLightModel(
             sourceStore: nil,
             providerRegistry: try ProviderRegistry([provider]),
-            passwordVault: KeychainPasswordVault(),
+            passwordVault: KeychainVault(),
             identityCatalog: KeychainIdentityCatalog(),
-            certificateCatalog: KeychainServerCertificateCatalog(
-                ownershipScope: "berlin.yuna.issuelight.blocked-tls-tests"
-            ),
+            certificateCatalog: KeychainServerCertificateCatalog(vault: KeychainVault(
+                bundleIdentifier: "berlin.yuna.issuelight.blocked-tls-tests"
+            )),
             startsAutomatically: false,
             localizationLocale: Locale(identifier: "de_DE")
         )
@@ -26,7 +26,7 @@ final class SourceSecurityInteractionTests: XCTestCase {
         await model.testConnection()
 
         XCTAssertTrue(model.canReviewBlockedServerCertificate)
-        let view = SourceSetupView(model: model)
+        let view = SourceSetupView(model: model) { _ in .constant(.disabled) }
             .frame(width: 900, height: 720)
             .environment(\.locale, Locale(identifier: "de_DE"))
             .environment(\.colorScheme, .light)

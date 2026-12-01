@@ -31,6 +31,7 @@ final class StatusMenuPerformanceTests: XCTestCase {
 
     func testNativeMenuPanelRendersFiveThousandIssuesWithinFiveSeconds() throws {
         let fixture = issueFixture(count: 5_000)
+        let screen = CGSize(width: 740, height: 384)
         let view = StatusMenuContent(
             hasConfiguredSource: true,
             hasEnabledSource: true,
@@ -56,32 +57,36 @@ final class StatusMenuPerformanceTests: XCTestCase {
             performRecheck: { _ in },
             requestAcknowledgement: { _ in },
             requestDowntime: { _ in },
-            dismissActionError: {}
+            dismissActionError: {},
+            visibleScreenSize: screen
         )
         .environment(\.locale, Locale(identifier: "de_DE"))
         .environment(\.colorScheme, .light)
 
         let startedAt = ContinuousClock.now
+        let size = NativeViewRenderer.fittingSize(for: view, maximumSize: CGSize(width: 1440, height: 900))
         let renderedExpectedSize = NativeViewRenderer.exerciseWindow(
             for: view,
-            size: CGSize(width: 720, height: 520)
+            size: size
         )
         let elapsed = ContinuousClock.now - startedAt
         let holdSeconds = Int(ProcessInfo.processInfo.environment["ISSUELIGHT_UI_HOLD_SECONDS"] ?? "0") ?? 0
 
         XCTAssertTrue(renderedExpectedSize)
+        XCTAssertEqual(size.width, 716, accuracy: 1)
+        XCTAssertEqual(size.height, 360, accuracy: 1)
         XCTAssertLessThan(elapsed, .seconds(holdSeconds + 5))
         if let outputPath = ProcessInfo.processInfo.environment["ISSUELIGHT_VOLUME_SCREENSHOT_PATH"] {
             let pngData = try NativeViewRenderer.pngData(
                 for: view,
-                size: CGSize(width: 720, height: 520)
+                size: size
             )
             XCTAssertGreaterThan(pngData.count, 30_000)
             try pngData.write(to: URL(fileURLWithPath: outputPath), options: .atomic)
         }
     }
 
-    func testHostExclusionPopoverRendersTwoHundredHostsWithinFiveSeconds() {
+    func testInlineHostFilterRendersTwoHundredHostsWithinFiveSeconds() {
         let sourceID = UUID(uuidString: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")!
         let hostOptions = (0..<200).map { index in
             PanelHostSelection(
@@ -95,10 +100,11 @@ final class StatusMenuPerformanceTests: XCTestCase {
         let filters = PanelFilterSettings(defaults: defaults)
         filters.setHost(hostOptions[0], excluded: true)
         filters.setHost(hostOptions[163], excluded: true)
-        let view = PanelFilterPopover(
+        let view = PanelFilterControls(
             filters: filters,
             hostOptions: hostOptions,
-            sourceNames: [sourceID: "Production"]
+            sourceNames: [sourceID: "Production"],
+            sourceExcludedCount: 6
         )
         .environment(\.locale, Locale(identifier: "de_DE"))
         .environment(\.colorScheme, .light)
@@ -106,7 +112,7 @@ final class StatusMenuPerformanceTests: XCTestCase {
         let startedAt = ContinuousClock.now
         let renderedExpectedSize = NativeViewRenderer.exerciseWindow(
             for: view,
-            size: CGSize(width: 380, height: 480)
+            size: CGSize(width: 720, height: 264)
         )
         let elapsed = ContinuousClock.now - startedAt
 
@@ -118,7 +124,7 @@ final class StatusMenuPerformanceTests: XCTestCase {
         ] {
             let pngData = try? NativeViewRenderer.pngData(
                 for: view,
-                size: CGSize(width: 380, height: 480)
+                size: CGSize(width: 720, height: 264)
             )
             XCTAssertNotNil(pngData)
             try? pngData?.write(to: URL(fileURLWithPath: outputPath), options: .atomic)

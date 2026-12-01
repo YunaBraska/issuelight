@@ -147,10 +147,10 @@ final class Icinga2LiveConnectionTests: XCTestCase {
                 subdirectory: "Fixtures"
             )
         )
-        let certificateCatalog = KeychainServerCertificateCatalog(
-            ownershipScope: "berlin.yuna.issuelight.live-core-tests.\(UUID().uuidString)",
-            accessContext: keychain.context
-        )
+        let certificateCatalog = KeychainServerCertificateCatalog(vault: KeychainVault(
+            bundleIdentifier: "berlin.yuna.issuelight.live-core-tests.\(UUID().uuidString)",
+            keychainContext: keychain.context
+        ))
         let descriptor = try await certificateCatalog.importCertificate(at: fileURL)
         addTeardownBlock {
             try? await certificateCatalog.deleteCertificate(id: descriptor.id)
@@ -211,10 +211,8 @@ final class Icinga2LiveConnectionTests: XCTestCase {
         }
         let keychain = try TemporaryTestKeychain()
         addTeardownBlock { try? keychain.delete() }
-        let certificateCatalog = KeychainServerCertificateCatalog(
-            ownershipScope: "berlin.yuna.issuelight.live-core-tests.\(UUID().uuidString)",
-            accessContext: keychain.context
-        )
+        let passwordVault = KeychainVault(keychainContext: keychain.context)
+        let certificateCatalog = KeychainServerCertificateCatalog(vault: passwordVault)
         let descriptor = try await certificateCatalog.importCertificate(
             at: URL(fileURLWithPath: certificatePath)
         )
@@ -228,7 +226,6 @@ final class Icinga2LiveConnectionTests: XCTestCase {
             authentication: .basic(username: "issuelight-basic"),
             serverTrust: .customCertificate(certificateID: descriptor.id)
         )
-        let passwordVault = KeychainPasswordVault(keychainContext: testKeychain.context)
         let passwordScope = try BasicCredentialScope(source: source)
         addTeardownBlock {
             try? await passwordVault.deletePassword(for: passwordScope)
@@ -236,7 +233,7 @@ final class Icinga2LiveConnectionTests: XCTestCase {
         try await passwordVault.store(password, for: passwordScope)
         let resolver = ProviderAccessResolver(
             passwordVault: passwordVault,
-            identityCatalog: KeychainIdentityCatalog(),
+            identityCatalog: KeychainIdentityCatalog(accessContext: keychain.context),
             certificateCatalog: certificateCatalog
         )
         let resolution = await resolver.resolve(source: source)
@@ -487,10 +484,10 @@ final class Icinga2LiveConnectionTests: XCTestCase {
         )
         let resolvedIdentity = try await catalog.identity(id: descriptor.id)
         let identity = try XCTUnwrap(resolvedIdentity)
-        let certificateCatalog = KeychainServerCertificateCatalog(
-            ownershipScope: "berlin.yuna.issuelight.live-core-tests.\(UUID().uuidString)",
-            accessContext: keychain.context
-        )
+        let certificateCatalog = KeychainServerCertificateCatalog(vault: KeychainVault(
+            bundleIdentifier: "berlin.yuna.issuelight.live-core-tests.\(UUID().uuidString)",
+            keychainContext: keychain.context
+        ))
         let certificateDescriptor = try await certificateCatalog.importCertificate(
             at: URL(fileURLWithPath: certificatePath)
         )
@@ -540,10 +537,10 @@ final class Icinga2LiveConnectionTests: XCTestCase {
         )
         let resolvedIdentity = try await catalog.identity(id: descriptor.id)
         let identity = try XCTUnwrap(resolvedIdentity)
-        let certificateCatalog = KeychainServerCertificateCatalog(
-            ownershipScope: "berlin.yuna.issuelight.live-core-tests.\(UUID().uuidString)",
-            accessContext: keychain.context
-        )
+        let certificateCatalog = KeychainServerCertificateCatalog(vault: KeychainVault(
+            bundleIdentifier: "berlin.yuna.issuelight.live-core-tests.\(UUID().uuidString)",
+            keychainContext: keychain.context
+        ))
         let certificateDescriptor = try await certificateCatalog.importCertificate(
             at: URL(fileURLWithPath: certificatePath)
         )

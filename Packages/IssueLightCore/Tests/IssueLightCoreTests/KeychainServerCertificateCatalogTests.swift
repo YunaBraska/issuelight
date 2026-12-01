@@ -14,7 +14,7 @@ final class KeychainServerCertificateCatalogTests: XCTestCase {
         testKeychain = nil
     }
 
-    func testCertificateImportResolvesStableKeychainReferenceAndDeletesExactItem() async throws {
+    func testCertificateImportUsesStableFingerprintAndCleansUpAfterLastReference() async throws {
         let fileURL = try XCTUnwrap(
             Bundle.module.url(
                 forResource: "issuelight-test-root",
@@ -55,75 +55,46 @@ final class KeychainServerCertificateCatalogTests: XCTestCase {
         XCTAssertNil(removedDescriptor)
     }
 
-    func testReferenceAwareCleanupRetainsCertificateWithoutIssueLightOwnership() async throws {
+    func testVaultCleanupLeavesExternalKeychainCertificateUntouched() async throws {
         let fileURL = try XCTUnwrap(
-            Bundle.module.url(
-                forResource: "issuelight-test-root",
-                withExtension: "crt",
-                subdirectory: "Fixtures"
-            )
+            Bundle.module.url(forResource: "issuelight-test-root", withExtension: "crt", subdirectory: "Fixtures")
         )
-        let catalog = certificateCatalog()
-        let descriptor = try await catalog.importCertificate(at: fileURL)
-        addTeardownBlock {
-            try? await catalog.deleteCertificate(id: descriptor.id)
-        }
-        let reference = try XCTUnwrap(Data(base64Encoded: descriptor.id))
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassCertificate,
-            kSecValuePersistentRef as String: reference,
-        ]
+        let certificate = try ServerCertificateFingerprint.certificate(at: fileURL)
         let attributes: [String: Any] = [
-            kSecAttrLabel as String: "Externally managed test CA",
+            kSecClass as String: kSecClassCertificate,
+            kSecValueRef as String: certificate,
         ]
-        XCTAssertEqual(
-            SecItemUpdate(query as CFDictionary, attributes as CFDictionary),
-            errSecSuccess
-        )
+        let addQuery = testKeychain.context.adding(attributes)
+        XCTAssertEqual(SecItemAdd(addQuery as CFDictionary, nil), errSecSuccess)
 
-        let cleanupResult = try await catalog.deleteUnreferencedManagedCertificates(
-            referencedCertificateIDs: []
-        )
-
-        XCTAssertEqual(cleanupResult, [])
-        let retainedCertificate = try await catalog.certificate(id: descriptor.id)
-        XCTAssertNotNil(retainedCertificate)
+        let catalog = certificateCatalog()
+        let imported = try await catalog.importCertificate(at: fileURL)
+        let removed = try await catalog.deleteUnreferencedManagedCertificates(referencedCertificateIDs: [])
+        let matchingQuery = testKeychain.context.matching(attributes)
+        XCTAssertEqual(removed, [imported.id])
+        XCTAssertEqual(SecItemCopyMatching(matchingQuery as CFDictionary, nil), errSecSuccess)
     }
 
-    func testCleanupOwnershipScopeCannotDeleteAnotherAppProfilesCertificate() async throws {
+    func testAppProfilesKeepIndependentCopiesOfTheSameCA() async throws {
         let fileURL = try XCTUnwrap(
-            Bundle.module.url(
-                forResource: "issuelight-test-root",
-                withExtension: "crt",
-                subdirectory: "Fixtures"
-            )
+            Bundle.module.url(forResource: "issuelight-test-root", withExtension: "crt", subdirectory: "Fixtures")
         )
         let ownerCatalog = certificateCatalog(scope: "owner")
         let otherCatalog = certificateCatalog(scope: "other")
         let descriptor = try await ownerCatalog.importCertificate(at: fileURL)
-        addTeardownBlock {
-            try? await ownerCatalog.deleteCertificate(id: descriptor.id)
-        }
+
+        let missingBeforeImport = try await otherCatalog.certificate(id: descriptor.id)
+        XCTAssertNil(missingBeforeImport)
         let duplicateDescriptor = try await otherCatalog.importCertificate(at: fileURL)
-
-        let otherCleanup = try await otherCatalog.deleteUnreferencedManagedCertificates(
-            referencedCertificateIDs: []
-        )
-
         XCTAssertEqual(duplicateDescriptor, descriptor)
-        XCTAssertEqual(otherCleanup, [])
+
+        let removed = try await otherCatalog.deleteUnreferencedManagedCertificates(referencedCertificateIDs: [])
+        XCTAssertEqual(removed, [descriptor.id])
         let retainedCertificate = try await ownerCatalog.certificate(id: descriptor.id)
         XCTAssertNotNil(retainedCertificate)
-
-        let ownerCleanup = try await ownerCatalog.deleteUnreferencedManagedCertificates(
-            referencedCertificateIDs: []
-        )
-        XCTAssertEqual(ownerCleanup, [])
-        let sharedCertificate = try await ownerCatalog.certificate(id: descriptor.id)
-        XCTAssertNotNil(sharedCertificate)
     }
 
-    func testInvalidPersistentReferenceAndMalformedCertificateAreRejected() async throws {
+    func testInvalidFingerprintAndMalformedCertificateAreRejected() async throws {
         let catalog = certificateCatalog()
         do {
             _ = try await catalog.certificate(id: "not base64")
@@ -131,7 +102,7 @@ final class KeychainServerCertificateCatalogTests: XCTestCase {
         } catch {
             XCTAssertEqual(
                 error as? KeychainServerCertificateCatalogError,
-                .invalidPersistentReference
+                .invalidCertificateID
             )
         }
 
@@ -141,7 +112,7 @@ final class KeychainServerCertificateCatalogTests: XCTestCase {
         } catch {
             XCTAssertEqual(
                 error as? KeychainServerCertificateCatalogError,
-                .invalidPersistentReference
+                .invalidCertificateID
             )
         }
 
@@ -206,9 +177,9 @@ final class KeychainServerCertificateCatalogTests: XCTestCase {
     }
 
     private func certificateCatalog(scope: String = UUID().uuidString) -> KeychainServerCertificateCatalog {
-        KeychainServerCertificateCatalog(
-            ownershipScope: "berlin.yuna.issuelight.catalog-tests.\(scope)",
-            accessContext: testKeychain.context
-        )
+        KeychainServerCertificateCatalog(vault: KeychainVault(
+            bundleIdentifier: "berlin.yuna.issuelight.catalog-tests.\(scope)",
+            keychainContext: testKeychain.context
+        ))
     }
 }

@@ -5,6 +5,35 @@ import XCTest
 
 @MainActor
 final class StatusMenuInteractionTests: XCTestCase {
+    func testMenuPanelWindowFitsScreenOnOpenMoveAndResize() throws {
+        let screen = try XCTUnwrap(NSScreen.main)
+        let visible = screen.visibleFrame
+        let initial = NSRect(x: visible.minX - 100, y: visible.midY, width: 300, height: 100)
+        let window = NSWindow(contentRect: initial, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.alphaValue = 0
+        window.contentView = NSHostingView(rootView: Color.clear.background {
+            StatusMenuWindowPlacement { _ in }.frame(width: 0, height: 0)
+        })
+        window.setFrame(initial, display: false)
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        XCTAssertEqual(window.frame.origin, NSPoint(x: visible.minX, y: initial.minY))
+
+        window.setFrameOrigin(NSPoint(x: visible.maxX - 200, y: visible.maxY - 30))
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        XCTAssertEqual(window.frame.maxX, visible.maxX, accuracy: 1)
+        XCTAssertEqual(window.frame.maxY, visible.maxY, accuracy: 1)
+
+        window.setFrame(NSRect(
+            x: visible.minX - 30, y: visible.minY - 30,
+            width: visible.width + 60, height: visible.height + 60
+        ), display: false)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        XCTAssertEqual(window.frame, visible)
+    }
+
     func testMenuBarLighthouseUsesVisibleNativeTemplateImage() throws {
         let image = try XCTUnwrap(
             IssueLightResources.bundle
@@ -57,6 +86,27 @@ final class StatusMenuInteractionTests: XCTestCase {
         XCTAssertEqual(labelSize.height, countOnlySize.height, accuracy: 0.5)
         XCTAssertGreaterThanOrEqual(emptySize.width, 17)
         XCTAssertGreaterThanOrEqual(emptySize.height, 17)
+    }
+
+    func testMenuBarPulseTracksIssueChangesEvenWhenTheCountsMatch() {
+        let sourceID = UUID()
+        func counts(host: String, kind: MonitoringObjectKind = .service, severity: MonitoringSeverity) -> MenuBarIssueCounts {
+            MenuBarIssueCounts(issues: [
+                MonitoringIssue(
+                    sourceID: sourceID, nativeID: host, kind: kind, hostName: host,
+                    serviceName: kind == .service ? "HTTP" : nil, displayName: "HTTP",
+                    severity: severity, summary: "", isAcknowledged: false, isInDowntime: false
+                ),
+            ])
+        }
+        let first = counts(host: "api-01", severity: .warning)
+        let second = counts(host: "api-02", severity: .warning)
+        XCTAssertEqual(first.compactText, second.compactText)
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(first, counts(host: "api-01", severity: .warning))
+        XCTAssertEqual(first.highestSeverity, .warning)
+        XCTAssertEqual(counts(host: "api-01", kind: .host, severity: .unknown).highestSeverity, .unknown)
+        XCTAssertNil(counts(host: "api-01", severity: .pending).highestSeverity)
     }
 
     func testSSHSettingsDisclosureRespondsAcrossTheEntireRow() {
@@ -154,7 +204,7 @@ final class StatusMenuInteractionTests: XCTestCase {
         }
         .environment(\.locale, Locale(identifier: "de"))
         .environment(\.colorScheme, .light)
-        let size = CGSize(width: 620, height: 590)
+        let size = CGSize(width: 620, height: 540)
         XCTAssertTrue(NativeViewRenderer.exerciseWindow(for: view, size: size))
         let screenshot = try NativeViewRenderer.pngData(for: view, size: size)
         XCTAssertGreaterThan(screenshot.count, 10_000)
@@ -163,8 +213,8 @@ final class StatusMenuInteractionTests: XCTestCase {
         }
         NativeViewRenderer.click(
             [
-                CGPoint(x: 38, y: 436), CGPoint(x: 338, y: 390), CGPoint(x: 38, y: 305),
-                CGPoint(x: 387, y: 556), CGPoint(x: 573, y: 125), CGPoint(x: 565, y: 28),
+                CGPoint(x: 38, y: 410), CGPoint(x: 338, y: 364), CGPoint(x: 38, y: 279),
+                CGPoint(x: 387, y: 506), CGPoint(x: 573, y: 147), CGPoint(x: 565, y: 28),
             ],
             in: view,
             size: size
@@ -247,6 +297,51 @@ final class StatusMenuInteractionTests: XCTestCase {
         XCTAssertTrue(openedSettings)
     }
 
+    func testPanelFilterCanShowProblemsWhenSourceRulesHideEveryRow() {
+        let sourceID = UUID()
+        let suiteName = "StatusMenuInteractionTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let filters = PanelFilterSettings(defaults: defaults)
+        let view = StatusMenuContent(
+            hasConfiguredSource: true,
+            hasEnabledSource: true,
+            hasActiveSnapshot: true,
+            actionableIssues: [],
+            coveredIssues: [],
+            sourceNames: [sourceID: "Production"],
+            sourceFailures: [],
+            filters: filters,
+            refreshState: .current,
+            actionError: nil,
+            supportedActions: { _ in [] },
+            activeActionIssueIDs: [],
+            openSettings: {},
+            quitApplication: {},
+            openIssue: { _ in },
+            openSSH: { _ in },
+            openRDP: { _ in },
+            hasSSH: { _ in false },
+            hasRDP: { _ in false },
+            performRecheck: { _ in },
+            requestAcknowledgement: { _ in },
+            requestDowntime: { _ in },
+            dismissActionError: {},
+            sourceExcludedCount: 6,
+            visibleScreenSize: CGSize(width: 744, height: 324)
+        )
+        .environment(\.locale, Locale(identifier: "de"))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+        NativeViewRenderer.click(
+            [CGPoint(x: 620, y: 276), CGPoint(x: 20, y: 199)],
+            in: view,
+            size: CGSize(width: 720, height: 300)
+        )
+
+        XCTAssertTrue(filters.includesSourceExclusions)
+    }
+
     func testQuitButtonRespondsToPointerClick() {
         var quitApplication = false
         let view = StatusMenuContent(
@@ -288,17 +383,17 @@ final class StatusMenuInteractionTests: XCTestCase {
         XCTAssertTrue(quitApplication)
     }
 
-    func testCompactPanelUsesOnlyContentHeightAndQuickActionsRespondToDirectPointerClicks() {
+    func testPanelWidensForLongNamesAndQuickActionsRemainClickable() throws {
         let sourceID = UUID()
         let issue = MonitoringIssue(
             sourceID: sourceID,
             nativeID: "db-01!Disk",
             kind: .service,
-            hostName: "db-01",
-            serviceName: "Disk",
-            displayName: "Disk",
+            hostName: "production-europe-west-database-03",
+            serviceName: "PostgreSQL replication slot lag",
+            displayName: "PostgreSQL replication slot lag",
             severity: .critical,
-            summary: "CRITICAL: the replication queue has exceeded its safe operating threshold for twelve minutes",
+            summary: "CRITICAL: the replication queue has exceeded its safe operating threshold for twelve minutes. The replica is 532 MB behind the primary.",
             stateChangedAt: Date(timeIntervalSinceNow: -180),
             checkAttempt: 3,
             maxCheckAttempts: 4,
@@ -315,7 +410,7 @@ final class StatusMenuInteractionTests: XCTestCase {
             hasActiveSnapshot: true,
             actionableIssues: [issue],
             coveredIssues: [],
-            sourceNames: [sourceID: "Production"],
+            sourceNames: [sourceID: "Production Europe West"],
             sourceFailures: [],
             filters: PanelFilterSettings(
                 defaults: UserDefaults(suiteName: "StatusMenuInteractionTests.\(UUID().uuidString)")!
@@ -334,30 +429,125 @@ final class StatusMenuInteractionTests: XCTestCase {
             performRecheck: { _ in rechecked += 1 },
             requestAcknowledgement: { _ in acknowledged += 1 },
             requestDowntime: { _ in scheduledDowntime += 1 },
-            dismissActionError: {}
+            dismissActionError: {},
+            visibleScreenSize: CGSize(width: 1440, height: 900)
         )
         .environment(\.locale, Locale(identifier: "de_DE"))
         .environment(\.colorScheme, .light)
 
         let fittedSize = NativeViewRenderer.fittingSize(
             for: view,
-            maximumSize: CGSize(width: 720, height: 520)
+            maximumSize: CGSize(width: 1260, height: 520)
         )
         let largerTextSize = NativeViewRenderer.fittingSize(
             for: view.environment(\.dynamicTypeSize, .accessibility1),
-            maximumSize: CGSize(width: 720, height: 520)
+            maximumSize: CGSize(width: 1260, height: 520)
         )
         NativeViewRenderer.click(CGPoint(x: 300, y: 19), in: view, size: fittedSize)
-        NativeViewRenderer.click(CGPoint(x: 644, y: 19), in: view, size: fittedSize)
-        NativeViewRenderer.click(CGPoint(x: 672, y: 19), in: view, size: fittedSize)
-        NativeViewRenderer.click(CGPoint(x: 700, y: 19), in: view, size: fittedSize)
+        NativeViewRenderer.click(CGPoint(x: fittedSize.width - 76, y: 19), in: view, size: fittedSize)
+        NativeViewRenderer.click(CGPoint(x: fittedSize.width - 48, y: 19), in: view, size: fittedSize)
+        NativeViewRenderer.click(CGPoint(x: fittedSize.width - 20, y: 19), in: view, size: fittedSize)
 
+        XCTAssertGreaterThan(fittedSize.width, 1140)
         XCTAssertEqual(fittedSize.height, 88, accuracy: 1)
         XCTAssertGreaterThan(largerTextSize.height, fittedSize.height)
         XCTAssertEqual(opened, 1)
         XCTAssertEqual(rechecked, 1)
         XCTAssertEqual(acknowledged, 1)
         XCTAssertEqual(scheduledDowntime, 1)
+        if let path = ProcessInfo.processInfo.environment["ISSUELIGHT_WIDE_PANEL_SCREENSHOT_PATH"] {
+            try NativeViewRenderer.pngData(for: view, size: fittedSize)
+                .write(to: URL(fileURLWithPath: path), options: .atomic)
+        }
+    }
+
+    func testDesktopNotificationSwitchHandlesGrantDisableAndSystemSettings() throws {
+        let size = CGSize(width: 620, height: 370)
+        let suiteName = "IssueLightDesktopNotificationSwitch.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let client = RecordingNotificationCenterClient()
+        let coordinator = IssueNotificationCoordinator(
+            policyStore: IssueNotificationPolicyStore(defaults: defaults),
+            notificationCenter: client,
+            locale: Locale(identifier: "en")
+        )
+        let view = GeneralSettingsView(
+            languageSettings: AppLanguageSettings(selection: .system),
+            notificationCoordinator: coordinator
+        )
+        .environment(\.locale, Locale(identifier: "en"))
+        .environment(\.colorScheme, .light)
+
+        func capture(_ state: String) throws {
+            if let directory = ProcessInfo.processInfo.environment["ISSUELIGHT_NOTIFICATION_SCREENSHOT_DIR"] {
+                try NativeViewRenderer.pngData(for: view, size: size)
+                    .write(to: URL(fileURLWithPath: directory).appendingPathComponent("Notifications-\(state).png"))
+            }
+        }
+
+        let toggle = CGPoint(x: 570, y: 335)
+        try capture("Off")
+        NativeViewRenderer.click(toggle, in: view, size: size)
+        XCTAssertTrue(coordinator.desktopNotificationsEnabled)
+        XCTAssertEqual(client.authorizationRequests, 1)
+        try capture("On")
+
+        NativeViewRenderer.click(toggle, in: view, size: size)
+        XCTAssertFalse(coordinator.desktopNotificationsEnabled)
+
+        client.authorizationStatus = .denied
+        NativeViewRenderer.click(toggle, in: view, size: size)
+        XCTAssertFalse(coordinator.desktopNotificationsEnabled)
+        XCTAssertEqual(client.authorizationRequests, 1)
+        XCTAssertEqual(client.settingsOpens, 1)
+        try capture("Permission")
+    }
+
+    func testSourceSettingsShowOnlyTheSelectedSourcesNotificationPolicy() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("IssueLightSourcePolicy-\(UUID())", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = SourceStore(fileURL: directory.appendingPathComponent("sources.json"))
+        let sources = ["Production", "Lab"].map { name in
+            MonitoringSource(
+                name: name,
+                providerID: Icinga2Provider.id,
+                endpoint: URL(string: "https://\(name.lowercased()).example.test:5665")!,
+                authentication: .basic(username: "monitoring")
+            )
+        }
+        try await store.save(sources)
+        let model = IssueLightModel(
+            sourceStore: store,
+            providerRegistry: .builtIn(),
+            passwordVault: KeychainVault(),
+            identityCatalog: KeychainIdentityCatalog(),
+            certificateCatalog: KeychainServerCertificateCatalog(vault: KeychainVault(
+                bundleIdentifier: "berlin.yuna.issuelight.source-policy-tests"
+            )),
+            startsAutomatically: false
+        )
+        await model.load()
+        var renderedSourceIDs = Set<UUID>()
+        let view = SourceSetupView(model: model) { id in
+            renderedSourceIDs.insert(id)
+            return .constant(id == sources[0].id ? .criticalOnly : .disabled)
+        }
+        .environment(\.locale, Locale(identifier: "en"))
+        .environment(\.colorScheme, .light)
+        let size = CGSize(width: 920, height: 610)
+        for source in sources {
+            await model.selectSource(id: source.id)
+            renderedSourceIDs.removeAll()
+            XCTAssertTrue(NativeViewRenderer.exerciseWindow(for: view, size: size))
+            XCTAssertEqual(renderedSourceIDs, [source.id])
+        }
+        if let directory = ProcessInfo.processInfo.environment["ISSUELIGHT_NOTIFICATION_SCREENSHOT_DIR"] {
+            await model.selectSource(id: sources[0].id)
+            try NativeViewRenderer.pngData(for: view, size: size)
+                .write(to: URL(fileURLWithPath: directory).appendingPathComponent("Source-Policy.png"))
+        }
     }
 
     func testHostExclusionFiltersPanelRowsAndMenuBarCountsTogether() {

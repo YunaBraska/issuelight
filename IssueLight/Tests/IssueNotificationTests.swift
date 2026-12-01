@@ -67,6 +67,22 @@ final class IssueNotificationTests: XCTestCase {
         XCTAssertNil(unchanged.summary)
     }
 
+    func testNewWarningCountsAndOpensTheChangedIssueEvenWithExistingCriticalIssue() {
+        var planner = IssueNotificationPlanner()
+        let source = sourceID()
+        let existing = issue(sourceID: source, id: "database", severity: .critical)
+        let newWarning = issue(sourceID: source, id: "disk", severity: .warning)
+        _ = planner.update(sourceID: source, actionableIssues: [existing], policy: .allAttentionStates)
+        let plan = planner.update(
+            sourceID: source,
+            actionableIssues: [existing, newWarning],
+            policy: .allAttentionStates
+        )
+        XCTAssertEqual(plan.summary?.issueCount, 1)
+        XCTAssertEqual(plan.summary?.highestSeverity, .warning)
+        XCTAssertEqual(plan.summary?.issueForNavigation, newWarning)
+    }
+
     func testSeverityEscalationNotifiesOnceWhenIssueWasAlreadyEligible() {
         var planner = IssueNotificationPlanner()
         let source = sourceID()
@@ -203,6 +219,8 @@ final class IssueNotificationTests: XCTestCase {
         XCTAssertEqual(client.authorizationRequests, 0)
 
         await coordinator.setPolicy(.criticalOnly, for: source)
+        XCTAssertEqual(client.authorizationRequests, 0)
+        await coordinator.setDesktopNotificationsEnabled(true)
         coordinator.update(
             sources: [monitoringSource(id: source)],
             snapshots: [source: MonitoringSnapshot(sourceID: source, observedAt: Date(), issues: [])]
@@ -225,6 +243,118 @@ final class IssueNotificationTests: XCTestCase {
         XCTAssertFalse(delivered.body.contains("private-host"))
         XCTAssertNil(delivered.title.range(of: "Production", options: .caseInsensitive))
         XCTAssertEqual(delivered.interruption, .active)
+    }
+
+    func testSwitchStaysOffWhilePermissionRequestIsPending() async {
+        let suiteName = "IssueNotificationPermissionTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let client = RecordingNotificationCenterClient()
+        let permissionRequested = expectation(description: "System permission requested")
+        var permissionReply: CheckedContinuation<Void, Never>?
+        client.waitForPermissionReply = {
+            await withCheckedContinuation { continuation in
+                permissionReply = continuation
+                permissionRequested.fulfill()
+            }
+        }
+        let coordinator = IssueNotificationCoordinator(
+            policyStore: IssueNotificationPolicyStore(defaults: defaults),
+            notificationCenter: client,
+            locale: Locale(identifier: "en")
+        )
+
+        let attempt = Task { await coordinator.setDesktopNotificationsEnabled(true) }
+        await fulfillment(of: [permissionRequested], timeout: 2)
+        XCTAssertFalse(coordinator.desktopNotificationsEnabled)
+        XCTAssertTrue(coordinator.isEnablingDesktopNotifications)
+
+        await coordinator.setDesktopNotificationsEnabled(true)
+        XCTAssertEqual(client.authorizationRequests, 1)
+
+        permissionReply?.resume()
+        await attempt.value
+        XCTAssertTrue(coordinator.desktopNotificationsEnabled)
+        XCTAssertFalse(coordinator.isEnablingDesktopNotifications)
+        XCTAssertEqual(client.settingsOpens, 0)
+    }
+
+    func testDeniedPermissionOpensSystemSettingsAndGrantTurnsSwitchOn() async {
+        let suiteName = "IssueNotificationDeniedTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let client = RecordingNotificationCenterClient()
+        client.requestResult = .denied
+        let coordinator = IssueNotificationCoordinator(
+            policyStore: IssueNotificationPolicyStore(defaults: defaults),
+            notificationCenter: client,
+            locale: Locale(identifier: "en")
+        )
+
+        await coordinator.setDesktopNotificationsEnabled(true)
+        XCTAssertEqual(client.authorizationRequests, 1)
+        XCTAssertEqual(client.settingsOpens, 1)
+        XCTAssertFalse(coordinator.desktopNotificationsEnabled)
+
+        await coordinator.setDesktopNotificationsEnabled(true)
+        XCTAssertEqual(client.authorizationRequests, 1)
+        XCTAssertEqual(client.settingsOpens, 2)
+
+        client.authorizationStatus = .authorized
+        await coordinator.refreshAuthorizationStatus()
+        XCTAssertTrue(coordinator.desktopNotificationsEnabled)
+
+        client.authorizationStatus = .denied
+        await coordinator.refreshAuthorizationStatus()
+        XCTAssertFalse(coordinator.desktopNotificationsEnabled)
+        XCTAssertEqual(client.settingsOpens, 2)
+    }
+
+    func testSwitchOffDropsQueuedAlertsAndPreservesSourcePolicyAcrossRelaunch() async {
+        let suiteName = "IssueNotificationSwitchTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let client = RecordingNotificationCenterClient()
+        client.authorizationStatus = .authorized
+        let source = monitoringSource(id: sourceID())
+        let coordinator = IssueNotificationCoordinator(
+            policyStore: IssueNotificationPolicyStore(defaults: defaults),
+            notificationCenter: client,
+            locale: Locale(identifier: "en")
+        )
+        await coordinator.refreshAuthorizationStatus()
+        XCTAssertTrue(coordinator.desktopNotificationsEnabled)
+        await coordinator.setPolicy(.criticalOnly, for: source.id)
+
+        coordinator.update(
+            sources: [source],
+            snapshots: [source.id: MonitoringSnapshot(sourceID: source.id, observedAt: Date(), issues: [])]
+        )
+        coordinator.update(
+            sources: [source],
+            snapshots: [source.id: MonitoringSnapshot(
+                sourceID: source.id, observedAt: Date(),
+                issues: [issue(sourceID: source.id, id: "queued", severity: .critical)]
+            )]
+        )
+        await coordinator.setDesktopNotificationsEnabled(false)
+        await coordinator.waitForPendingWork()
+        XCTAssertTrue(client.delivered.isEmpty)
+        XCTAssertEqual(client.removedAllCount, 1)
+
+        let relaunched = IssueNotificationCoordinator(
+            policyStore: IssueNotificationPolicyStore(defaults: defaults),
+            notificationCenter: client,
+            locale: Locale(identifier: "en")
+        )
+        await relaunched.refreshAuthorizationStatus()
+        XCTAssertFalse(relaunched.desktopNotificationsEnabled)
+        XCTAssertEqual(relaunched.policyStore.policy(for: source.id), .criticalOnly)
+
+        await relaunched.setDesktopNotificationsEnabled(true)
+        XCTAssertTrue(relaunched.desktopNotificationsEnabled)
+        XCTAssertEqual(client.authorizationRequests, 0)
+        XCTAssertEqual(client.settingsOpens, 0)
     }
 
     func testNotificationNavigationUsesConfiguredWebAccessPath() async throws {
@@ -320,9 +450,12 @@ final class IssueNotificationTests: XCTestCase {
 }
 
 @MainActor
-private final class RecordingNotificationCenterClient: IssueNotificationCenterClient {
+final class RecordingNotificationCenterClient: IssueNotificationCenterClient {
     var authorizationStatus = IssueNotificationAuthorization.notDetermined
+    var requestResult = IssueNotificationAuthorization.authorized
+    var waitForPermissionReply: (() async -> Void)?
     var authorizationRequests = 0
+    var settingsOpens = 0
     var delivered: [IssueNotificationContent] = []
     var removedIdentifiers: [String] = []
     var removedAllCount = 0
@@ -338,8 +471,13 @@ private final class RecordingNotificationCenterClient: IssueNotificationCenterCl
 
     func requestAuthorization() async -> IssueNotificationAuthorization {
         authorizationRequests += 1
-        authorizationStatus = .authorized
+        await waitForPermissionReply?()
+        authorizationStatus = requestResult
         return authorizationStatus
+    }
+
+    func openNotificationSettings() {
+        settingsOpens += 1
     }
 
     func deliver(_ content: IssueNotificationContent) async throws {

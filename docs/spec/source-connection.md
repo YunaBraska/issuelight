@@ -33,17 +33,16 @@ TLS policy. It does not own monitoring-state presentation or notifications.
   and private keys never enter source JSON, logs, diagnostics, or fixtures.
 - Server certificate verification is enabled by default. A user may disable it
   for one source under advanced settings.
-- A private CA is imported as a public certificate into macOS Keychain. Source
-  JSON stores only its persistent reference. IssueLight applies it only to that
-  source's trust evaluation and does not change system trust settings.
+- An imported private CA lives in the app vault. Source JSON stores its SHA-256
+  fingerprint. IssueLight applies it only to the source's trust evaluation.
 - An exact server-certificate pin stores only the normalized SHA-256 fingerprint
   of a user-selected leaf. A changed leaf fails closed until the user explicitly
   selects and saves its replacement. Connection testing is recommended through
   the normal setup journey, not required for persistence.
 - Changing a source's scheme, host, or port resets every source-specific trust
   exception to system trust.
-- The app stores only public source configuration. Its Keychain items remain
-  the authority for passwords, API keys, and client identities.
+- One Keychain vault per app bundle stores Basic passwords, API keys, and
+  imported server CAs. Client identities are resolved through macOS.
 - A source may store a monitoring-web base URL, source-wide SSH overrides, and
   optional SSH and RDP host actions. These are provider-neutral public
   configuration.
@@ -118,32 +117,31 @@ TLS policy. It does not own monitoring-state presentation or notifications.
   queries, command-CGI CSRF state, actions, and classic-web object URLs. It MUST
   reject successful-looking HTML and JSON responses that are not the expected
   Nagios CGI contract.
+- `PRV-009` Setup MAY suggest a provider for a new source when exactly one
+  adapter recognizes the URL. Manual selection overrides the suggestion.
 
 ### Credentials
 
-- `AUTH-001` Basic-auth passwords MUST be stored as macOS Keychain internet
-  passwords scoped by source identifier, host, effective port, protocol, and
-  account.
+- `AUTH-001` Each app bundle MUST store its Basic passwords, API keys, and
+  imported server CAs in one macOS Keychain item. Credentials MUST match the
+  source ID, authentication method, scheme, host, effective port, and account.
 - `AUTH-002` Client-certificate authentication MUST resolve a `SecIdentity`
   from the macOS Keychain. Source configuration stores only a stable reference.
 - `AUTH-003` Cancelling or denying Keychain access MUST stop the operation and
   return an explicit failure without falling back to another credential.
 - `AUTH-004` A PKCS#12 import password MUST be used only for that import and
   MUST NOT be persisted.
-- `AUTH-005` Background credential discovery MUST inspect only non-secret
-  Keychain metadata. An item that matches a source scope but is not owned by
-  IssueLight MUST fail without requesting or reading its secret.
+- `AUTH-005` IssueLight MUST address only its own app-bundle vault. A malformed
+  or inaccessible vault MUST fail explicitly without replacing its contents.
 - `AUTH-006` Background refresh and operator actions MUST fail rather than show
   Keychain authentication UI. A user-initiated connection test MAY request
   access to a protected client-identity private key.
-- `AUTH-007` Thruk API keys MUST be stored in source-scoped Keychain entries
-  distinct from Basic passwords. Source JSON MAY contain the optional public
-  user context but MUST NOT contain the key.
+- `AUTH-007` Thruk API keys MUST stay in the app vault. Source JSON MAY contain
+  the optional public user context.
 - `AUTH-008` Thruk Basic authentication MUST NOT advertise or submit write
   actions. A Thruk API-key source MAY expose the provider's supported commands.
-- `AUTH-009` A Checkmk API key MUST be stored in a source-scoped Keychain entry
-  distinct from Basic passwords. The public automation username MAY be stored;
-  the secret MUST NOT enter source JSON.
+- `AUTH-009` Checkmk API keys MUST stay in the app vault. Source JSON MAY
+  contain the public automation username.
 
 ### Server trust
 
@@ -157,9 +155,8 @@ TLS policy. It does not own monitoring-state presentation or notifications.
   across an origin-changing redirect.
 - `TLS-005` A changed pinned certificate MUST block the connection until the
   user explicitly reviews and replaces the trust decision.
-- `TLS-006` IssueLight MUST delete an imported CA only when IssueLight created
-  the Keychain item and no persisted source references it. Shared and
-  externally managed certificates MUST remain untouched.
+- `TLS-006` IssueLight MUST remove an imported CA from its app vault only when
+  no source references it. Cleanup is scoped to the app vault.
 - `TLS-007` Every distributed app MUST permit the selected source trust policy
   to reach the URL loading system. Packaging MUST NOT silently replace custom,
   pinned, or explicitly unchecked trust with App Transport Security defaults.
@@ -279,9 +276,9 @@ TLS policy. It does not own monitoring-state presentation or notifications.
 | --- | --- | --- |
 | SRC-001..004 | `MonitoringSource` | Package tests for validation, encoding, and authority changes |
 | PRV-001..008 | provider registry and adapters | Package tests cover every adapter's discovery, capabilities, endpoint rules, provider-neutral snapshot dispatch, actions, and web links; the Icinga, Thruk, Checkmk, and Nagios Core live matrices cross the same registry boundary against pinned real systems |
-| AUTH-001, AUTH-007..009 | `KeychainPasswordVault` and API-key providers | Temporary real-Keychain tests prove independent Basic-password and API-key storage, replacement, lookup, and cleanup; real Thruk and Checkmk tests prove reads, commands, wrong-secret rejection, and provider-specific action availability |
+| AUTH-001, AUTH-007..009 | `KeychainVault` and API-key providers | Temporary real-Keychain tests prove independent Basic-password and API-key storage, replacement, lookup, and cleanup; real Thruk and Checkmk tests prove reads, commands, wrong-secret rejection, and provider-specific action availability |
 | AUTH-002, AUTH-004 | Keychain identity catalog and connection test | Real PKCS#12 import, persistent-reference resolution, accepted and rejected live Icinga mTLS, and exact cleanup |
-| AUTH-003, AUTH-005..006 | source setup journey | Password availability uses only non-secret ownership metadata; a real foreign legacy Keychain item is rejected without reading its secret; background password and exact-identity reads use a non-interactive authentication context; broad identity searches silently skip protected items; isolated Keychain tests prove prompt-free failure for a protected legacy-ACL private key and success for a trusted key; missing identities fail explicitly; approve, deny, and recovery remain signed-app acceptance checks |
+| AUTH-003, AUTH-005..006 | source setup journey | Isolated Keychain tests cover inaccessible and corrupt vaults, obsolete credential isolation, and prompt-free reads of protected vaults and native private keys |
 | TLS-001..007 | connection test and source lifecycle | Default, source-specific private CA, exact leaf pinning, and unchecked trust implemented; packaged direct and Store apps retain the runtime ATS exception required for dynamic endpoints; the running direct app reads real Icinga hosts and services through an unchecked private certificate; the live matrix accepts the configured CA and exact leaf, rejects an unrelated CA, mismatched leaf, and exact leaf under the wrong hostname; Apple trust evaluation preserves certificate validity policy; authority changes reset custom trust; real Keychain tests cover ownership-aware CA cleanup after the final source reference; pin replacement remains an explicit user action |
 | CONN-001..012 | connection test | Real containerized Icinga 2 Basic and mTLS success, a real local plain-HTTP transport boundary, real OMD/Thruk Basic and API-key success, real Checkmk API-key success, source-built Nagios Core Basic-auth and CGI success, distinct authentication, authorization, and trust failures, unit coverage for direct-first routing and independent settings status, plus running-UI cancellation evidence |
 | NAV-001..005 | issue row and source settings | Core tests cover classic and Icinga DB Web host/service links plus escaped SSH/RDP URLs; app tests cover source-wide SSH persistence, safe OpenSSH commands, direct opening, row clicks, and source-owned cleanup; real OpenSSH integration tests verify HTTP forwarding and an Icinga API request through SOCKS5 before closing owned ports |

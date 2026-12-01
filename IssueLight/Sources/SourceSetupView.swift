@@ -10,6 +10,7 @@ struct SourceSetupView: View {
     }
 
     @ObservedObject var model: IssueLightModel
+    private let notificationPolicy: (UUID) -> Binding<IssueNotificationPolicy>
     @Environment(\.locale) private var locale
     private let certificateContentTypes: [UTType] = [
         UTType(filenameExtension: "cer") ?? .data,
@@ -34,9 +35,11 @@ struct SourceSetupView: View {
 
     init(
         model: IssueLightModel,
-        initiallyShowsSSHOverrides: Bool = false
+        initiallyShowsSSHOverrides: Bool = false,
+        notificationPolicy: @escaping (UUID) -> Binding<IssueNotificationPolicy>
     ) {
         self.model = model
+        self.notificationPolicy = notificationPolicy
         _isShowingSSHOverrides = State(initialValue: initiallyShowsSSHOverrides)
     }
 
@@ -162,7 +165,10 @@ struct SourceSetupView: View {
             Form {
                 Section {
                     Toggle(localized("Quelle aktiv"), isOn: $model.isSourceEnabled)
-                    Picker(localized("Typ"), selection: $model.selectedProviderID) {
+                    Picker(localized("Typ"), selection: Binding(
+                        get: { model.selectedProviderID },
+                        set: model.selectProvider
+                    )) {
                         ForEach(model.providers, id: \.id) { provider in
                             Text(provider.displayName).tag(provider.id)
                         }
@@ -181,7 +187,7 @@ struct SourceSetupView: View {
                     )
                         .textContentType(.URL)
                     if let source = model.selectedSource {
-                        Button(localized("Filter konfigurieren …")) {
+                        Button(localized("Probleme ausblenden")) {
                             filterSource = source
                         }
                         .accessibilityIdentifier("source-filter-settings")
@@ -191,6 +197,23 @@ struct SourceSetupView: View {
                         Text(verbatim: localized("Neue Quelle"))
                     } else {
                         Text(verbatim: localized("Quelle"))
+                    }
+                }
+
+                if let source = model.selectedSource {
+                    Section {
+                        Picker(localized("Benachrichtigungen"), selection: notificationPolicy(source.id)) {
+                            ForEach(IssueNotificationPolicy.allCases, id: \.self) { policy in
+                                Text(verbatim: policy.displayName(locale: locale)).tag(policy)
+                            }
+                        }
+                        .accessibilityLabel(localized("Benachrichtigungen für \(source.name)"))
+                        .accessibilityIdentifier("source-notification-policy")
+                    } footer: {
+                        Text(verbatim: localized(
+                            "Nur neue oder verschärfte Probleme werden gemeldet. Mitteilungen verbergen Monitoring-Details."
+                        ))
+                        .textSelection(.enabled)
                     }
                 }
 
@@ -483,6 +506,7 @@ struct SourceSetupView: View {
             VStack(alignment: .leading, spacing: 12) {
                 activityView
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
                 if !model.connectionAttempts.isEmpty {
                     DisclosureGroup(
                         localized("Verbindungsversuche"),
@@ -493,7 +517,7 @@ struct SourceSetupView: View {
                                 HStack(spacing: 8) {
                                     Text(verbatim: attempt.endpoint)
                                         .font(.caption.monospaced())
-                                        .lineLimit(1)
+                                        .fixedSize(horizontal: false, vertical: true)
                                         .help(attempt.endpoint)
                                     Spacer(minLength: 8)
                                     Text(verbatim: attempt.route)
@@ -505,6 +529,7 @@ struct SourceSetupView: View {
                             }
                         }
                         .padding(.top, 4)
+                        .textSelection(.enabled)
                     }
                     .font(.caption)
                 }
@@ -662,12 +687,16 @@ struct ConnectionEndpointStatusView: View {
             Label("SSH", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         case .serverTrustBlocked(let message), .failed(let message):
-            Label(message, systemImage: "exclamationmark.circle.fill")
-                .foregroundStyle(.red)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: 260, alignment: .trailing)
-                .help(message)
+            Label {
+                Text(verbatim: message)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "exclamationmark.circle.fill")
+            }
+            .foregroundStyle(.red)
+            .frame(maxWidth: 350, alignment: .trailing)
+            .help(message)
         }
     }
 }
@@ -809,7 +838,7 @@ struct SourceIssueFilterEditor: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: localized("Filter")).font(.headline)
+                    Text(verbatim: localized("Probleme ausblenden")).font(.headline)
                     Text(source.name).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -828,8 +857,6 @@ struct SourceIssueFilterEditor: View {
                         conditions(localized("Services"), isHost: false, selection: $draft.serviceConditions)
                     }
                     Toggle(localized("Services bei Host-Wartung"), isOn: $draft.hideServicesOfHostsInDowntime)
-                } header: {
-                    Text(verbatim: localized("Probleme ausblenden"))
                 }
                 .toggleStyle(.checkbox)
 
@@ -843,8 +870,6 @@ struct SourceIssueFilterEditor: View {
                         Label(localized("Regel hinzufügen"), systemImage: "plus")
                     }
                     .accessibilityIdentifier("add-source-filter-rule")
-                } header: {
-                    Text(verbatim: localized("Ausschlussregeln"))
                 }
             }
             .formStyle(.grouped)
@@ -884,7 +909,7 @@ struct SourceIssueFilterEditor: View {
             .disabled(isSaving)
             .padding()
         }
-        .frame(width: 620, height: 590)
+        .frame(width: 620, height: 540)
         .background(Color(nsColor: .windowBackgroundColor))
         .interactiveDismissDisabled(isSaving)
     }
@@ -943,7 +968,7 @@ struct SourceIssueFilterEditor: View {
         VStack(alignment: .leading, spacing: 7) {
             Text(verbatim: title).font(.subheadline.weight(.semibold))
             ForEach(IssueFilterCondition.allCases, id: \.self) { condition in
-                let label = conditionTitle(condition)
+                let label = condition.localizedName(locale: locale)
                 Toggle(label, isOn: Binding(
                     get: { selection.wrappedValue.contains(condition) },
                     set: { enabled in
@@ -959,16 +984,6 @@ struct SourceIssueFilterEditor: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func conditionTitle(_ condition: IssueFilterCondition) -> String {
-        switch condition {
-        case .downtime: localized("Wartungszeit")
-        case .acknowledged: localized("Quittiert")
-        case .flapping: localized("Flapping")
-        case .notificationsDisabled: localized("Benachrichtigungen deaktiviert")
-        case .softState: localized("Vorläufiger Zustand")
-        }
     }
 
     private func ruleOptions(_ rule: Binding<IssueExclusionPattern>) -> some View {

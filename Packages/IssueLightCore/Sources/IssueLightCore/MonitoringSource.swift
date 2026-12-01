@@ -204,7 +204,7 @@ public struct MonitoringSource: Codable, Equatable, Identifiable, Sendable {
         endpointInput ?? endpoint.absoluteString
     }
 
-    /// The persistent Keychain reference for source-specific CA trust, when configured.
+    /// The fingerprint for source-specific CA trust, when configured.
     public var customServerCertificateID: String? {
         guard case .customCertificate(let certificateID) = serverTrust else {
             return nil

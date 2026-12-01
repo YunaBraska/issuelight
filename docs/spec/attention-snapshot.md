@@ -88,16 +88,23 @@ provider confirms the command.
 - `MENU-013` Source exclusions MUST apply to the panel and menu-bar counts
   from the same snapshot. Pending first checks are opt-in, counted as `P`,
   and never trigger notifications. A source outage remains visible. The
-  panel MUST disclose excluded issues and allow temporarily including them
-  in the panel and counters.
+  panel MUST disclose excluded issues in its inline filter controls and allow
+  temporarily including them in the panel and counters for the selected source.
+  Both views MUST edit the same saved conditions. Pattern editing stays in
+  source settings.
 
 ### Notifications
 
 - `NOTIFY-001` Notifications MUST be disabled by default. IssueLight MUST ask
-  macOS for notification access only after a person enables a source policy.
+  macOS for notification access when the user turns on the switch in General.
+  The switch MUST show On only with macOS permission. If permission is missing
+  after the request, IssueLight MUST open Notifications in System Settings.
+  Switching off MUST persist across relaunch, clear app notifications, and
+  preserve source policies.
 - `NOTIFY-002` The first successful snapshot in an app session MUST establish
   a baseline without notifying. A later newly actionable issue or severity
-  escalation MAY notify according to that source's selected policy.
+  escalation MAY notify according to that source's selected policy. The summary
+  counts changed issues and opens the highest-priority one.
 - `NOTIFY-003` IssueLight MUST use one stable notification identifier per
   source, MUST NOT repeat unchanged issues, and MUST remove the delivered
   source summary after full recovery, source removal, source disablement, or
@@ -109,7 +116,8 @@ provider confirms the command.
 - `NOTIFY-005` A notification click MUST use the same provider-built web target
   and direct-first SSH-tunnel behavior as an issue-row click. Navigation
   targets MUST remain in memory and MUST NOT be added to notification metadata.
-- `NOTIFY-006` Notification policies MUST be source-scoped, survive relaunch,
+- `NOTIFY-006` Notification policies MUST be edited in the respective source
+  settings, survive relaunch,
   and be removed when their source is deleted. An unauthoritative empty source
   list during startup MUST NOT erase stored policy.
 - `NOTIFY-007` IssueLight MUST clear its previously delivered summaries at app

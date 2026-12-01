@@ -31,6 +31,10 @@ public struct CheckmkProvider: MonitoringProvider {
         self.now = now
     }
 
+    public func recognizesServerAddress(_ url: URLComponents) -> Bool {
+        url.path.lowercased().split(separator: "/").contains("check_mk")
+    }
+
     public func endpointCandidates(from hint: String) -> [URL] {
         let trimmed = hint.trimmingCharacters(in: .whitespacesAndNewlines)
         let value = trimmed.isEmpty ? "localhost" : trimmed

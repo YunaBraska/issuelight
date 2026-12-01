@@ -32,6 +32,10 @@ public struct ThrukProvider: MonitoringProvider {
         self.now = now
     }
 
+    public func recognizesServerAddress(_ url: URLComponents) -> Bool {
+        url.path.lowercased().split(separator: "/").contains("thruk")
+    }
+
     public func endpointCandidates(from hint: String) -> [URL] {
         let trimmed = hint.trimmingCharacters(in: .whitespacesAndNewlines)
         let value = trimmed.isEmpty ? "localhost" : trimmed

@@ -11,8 +11,8 @@ final class IssueCountTextTests: XCTestCase {
     }
 
     func testCoveredTextUsesGermanSingularAndPluralForms() {
-        XCTAssertEqual(IssueCountText.covered(1, locale: locale), "1 Problem quittiert oder in Wartungszeit")
-        XCTAssertEqual(IssueCountText.covered(2, locale: locale), "2 Probleme quittiert oder in Wartungszeit")
+        XCTAssertEqual(IssueCountText.covered(1, locale: locale), "1 Problem quittiert oder in Wartung")
+        XCTAssertEqual(IssueCountText.covered(2, locale: locale), "2 Probleme quittiert oder in Wartung")
     }
 
     func testSourceStatusUsesGermanZeroSingularAndPluralForms() {

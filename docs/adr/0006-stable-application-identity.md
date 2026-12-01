@@ -12,25 +12,21 @@ validation, and permission-sensitive installed-app tests. Changing it after a
 public release would split local state and could invalidate Keychain and macOS
 permission attribution.
 
-The earlier development identifier, `io.github.yunabraska.issuelight`, did not
-follow the current application naming used by the owner's macOS projects.
-IssueLight has not shipped a public release, so no supported migration contract
-exists for that development identity.
-
 ## Decision
 
-The stable IssueLight application bundle identifier and Keychain ownership
-scope are `berlin.yuna.issuelight`.
+The stable IssueLight bundle identifier is `berlin.yuna.issuelight`. Each app
+bundle identifier selects one Keychain vault for credentials and imported
+server CAs. Credentials still match the source, endpoint, and account.
 
 Test bundles and isolated test ownership scopes append a descriptive suffix to
 that identifier. Release packaging must reject any other application bundle
 identifier. Permission-sensitive local tests must keep this application
 identity and use a stable signing identity.
 
-The earlier development identifier is not supported as a data-migration source.
-Development builds created before this decision must be reconfigured. Their old
-Application Support directory can be removed, while certificates imported by
-the old app profile remain visible for manual review in Keychain Access.
+The vault supersedes per-source Keychain items. Existing sources retain their
+configuration. On first use of the vault, re-enter passwords and API keys and
+re-import any custom server CAs. Earlier Keychain items stay available for
+manual review.
 
 ## Consequences
 

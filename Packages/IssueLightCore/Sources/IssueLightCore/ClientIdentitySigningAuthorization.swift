@@ -2,27 +2,8 @@ import Foundation
 import Security
 
 enum ClientIdentitySigningAuthorization {
-    private static let interactionLock = NSLock()
-
     static func requireNonInteractiveAccess(to identity: SecIdentity) throws {
-        interactionLock.lock()
-        defer { interactionLock.unlock() }
-
-        // LAContext blocks modern access-control prompts but does not suppress
-        // legacy Keychain ACL dialogs. Keep this deprecated process-wide switch
-        // disabled only around the synchronous signing probe.
-        var previousInteractionState: DarwinBoolean = true
-        let stateStatus = SecKeychainGetUserInteractionAllowed(&previousInteractionState)
-        guard stateStatus == errSecSuccess else {
-            throw KeychainIdentityCatalogError.unexpectedStatus(stateStatus)
-        }
-
-        let disableStatus = SecKeychainSetUserInteractionAllowed(false)
-        guard disableStatus == errSecSuccess else {
-            throw KeychainIdentityCatalogError.unexpectedStatus(disableStatus)
-        }
-
-        let accessResult = Result<Void, Error> {
+        try KeychainInteraction.fail.withLegacyAccess(onError: KeychainIdentityCatalogError.unexpectedStatus) {
             var privateKey: SecKey?
             let privateKeyStatus = SecIdentityCopyPrivateKey(identity, &privateKey)
             if privateKeyStatus != errSecSuccess {
@@ -66,11 +47,5 @@ enum ClientIdentitySigningAuthorization {
                 }
             }
         }
-
-        let restoreStatus = SecKeychainSetUserInteractionAllowed(previousInteractionState.boolValue)
-        guard restoreStatus == errSecSuccess else {
-            throw KeychainIdentityCatalogError.unexpectedStatus(restoreStatus)
-        }
-        try accessResult.get()
     }
 }

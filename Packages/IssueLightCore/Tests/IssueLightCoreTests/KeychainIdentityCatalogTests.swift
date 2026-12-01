@@ -81,12 +81,12 @@ final class KeychainIdentityCatalogTests: XCTestCase {
             authentication: .clientCertificate(identityID: descriptor.id)
         )
         let resolver = ProviderAccessResolver(
-            passwordVault: KeychainPasswordVault(keychainContext: keychain.context),
+            passwordVault: KeychainVault(keychainContext: keychain.context),
             identityCatalog: catalog,
-            certificateCatalog: KeychainServerCertificateCatalog(
-                ownershipScope: "berlin.yuna.issuelight.protected-key-tests",
-                accessContext: keychain.context
-            )
+            certificateCatalog: KeychainServerCertificateCatalog(vault: KeychainVault(
+                bundleIdentifier: "berlin.yuna.issuelight.protected-key-tests",
+                keychainContext: keychain.context
+            ))
         )
         let resolution = await resolver.resolve(source: source)
 

@@ -13,9 +13,9 @@ would affect unrelated applications and exceed IssueLight's authority.
 
 ## Decision
 
-IssueLight imports one PEM or DER public CA certificate into macOS Keychain and
-stores only its persistent reference in the source record. The host resolves
-that reference before crossing the provider boundary.
+IssueLight imports one PEM or DER public CA certificate into its app vault in
+macOS Keychain. A source stores the certificate's SHA-256 fingerprint. The host
+resolves that fingerprint before crossing the provider boundary.
 
 The Icinga adapter applies the certificate as an additional anchor only to the
 current source's `SecTrust` object. It sets Apple's SSL server policy with the
@@ -23,14 +23,9 @@ configured hostname, keeps system anchors available, evaluates the resulting
 trust, and rejects failure as a TLS error. IssueLight never changes macOS trust
 settings.
 
-Changing the source authority resets custom trust to system trust. A newly
-added certificate receives an IssueLight ownership marker only when IssueLight
-created the Keychain item. The marker is scoped to the app profile. If another
-IssueLight profile imports the same Keychain certificate, the item becomes
-shared and automatic deletion stops for both profiles. After loading, saving,
-or removing sources, IssueLight deletes its exclusively owned certificates only
-when no persisted source still references them. Pre-existing, shared, and
-externally managed certificates remain untouched. Exact leaf-certificate
+Changing the source authority resets custom trust to system trust. Certificates
+are deduplicated by fingerprint within each app vault. Load, save, and removal
+prune certificates once their final source reference is gone. Exact leaf
 pinning is a separate trust mode owned by ADR 0004.
 
 ## Consequences
@@ -40,6 +35,4 @@ pinning is a separate trust mode owned by ADR 0004.
   engine.
 - The provider port receives resolved public trust material and stays free of
   Keychain lookup behavior.
-- IssueLight cleans only certificate items it can prove it created. This may
-  retain an old or externally managed public certificate, but cannot delete a
-  user's unrelated Keychain item.
+- Cleanup can affect only the current app vault.

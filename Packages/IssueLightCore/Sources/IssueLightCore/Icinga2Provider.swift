@@ -27,6 +27,12 @@ public struct Icinga2Provider: MonitoringProvider {
         self.now = now
     }
 
+    public func recognizesServerAddress(_ url: URLComponents) -> Bool {
+        let path = url.path.lowercased().split(separator: "/")
+        return path.contains("icingaweb2") || path.contains("icingadb")
+            || (url.port == 5_665 && (path.isEmpty || path.first == "v1"))
+    }
+
     public func endpointCandidates(from hint: String) -> [URL] {
         let trimmedHint = hint.trimmingCharacters(in: .whitespacesAndNewlines)
         let value = trimmedHint.isEmpty ? "localhost" : trimmedHint
@@ -157,7 +163,13 @@ public struct Icinga2Provider: MonitoringProvider {
         var path = components?.path
             .split(separator: "/")
             .map(String.init) ?? []
-        let usesIcingaDBWeb = path.last?.lowercased() == "icingadb"
+        let moduleIndex = path.lastIndex { Self.webModuleNames.contains($0.lowercased()) }
+        let usesIcingaDBWeb = moduleIndex.map { path[$0].lowercased() == "icingadb" } ?? true
+        let module = usesIcingaDBWeb ? "icingadb" : "monitoring"
+        if let moduleIndex {
+            path = Array(path.prefix(upTo: moduleIndex))
+        }
+        path.append(module)
         var queryItems: [URLQueryItem]
         if usesIcingaDBWeb {
             path.append(issue.kind == .host ? "host" : "service")
@@ -166,9 +178,6 @@ public struct Icinga2Provider: MonitoringProvider {
                 queryItems.append(URLQueryItem(name: "name", value: serviceName))
             }
         } else {
-            if path.last?.lowercased() != "monitoring" {
-                path.append("monitoring")
-            }
             path.append(contentsOf: issue.kind == .host ? ["host", "show"] : ["service", "show"])
             queryItems = [URLQueryItem(name: "host", value: issue.hostName)]
             if issue.kind == .service, let serviceName = issue.serviceName {
@@ -179,6 +188,73 @@ public struct Icinga2Provider: MonitoringProvider {
         components?.queryItems = queryItems
         components?.fragment = nil
         return components?.url
+    }
+
+    private static let webModuleNames = ["icingadb", "monitoring"]
+
+    public func webBaseHint(from input: String) -> URL? {
+        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let address = value.hasPrefix("//") ? "https:\(value)"
+            : value.contains("://") ? value : "https://\(value)"
+        guard var url = URLComponents(string: address),
+              ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              url.host?.isEmpty == false,
+              url.user == nil, url.password == nil else { return nil }
+        let segments = url.path.split(separator: "/")
+        guard let module = segments.lastIndex(where: { Self.webModuleNames.contains($0.lowercased()) }) else {
+            return nil
+        }
+        url.path = "/" + segments[...module].joined(separator: "/")
+        url.query = nil
+        url.fragment = nil
+        return url.url
+    }
+
+    public func detectedWebBaseURL(for source: MonitoringSource) async -> URL? {
+        let base: URL
+        if let configured = source.web?.baseURL {
+            guard webBaseHint(from: configured.absoluteString) == nil else { return nil }
+            base = configured
+        } else if let defaultBase = defaultWebBaseURL(for: source) {
+            base = defaultBase.deletingLastPathComponent()
+        } else {
+            return nil
+        }
+        guard var root = URLComponents(url: base, resolvingAgainstBaseURL: false),
+              root.user == nil, root.password == nil else { return nil }
+        root.query = nil
+        root.fragment = nil
+        guard let rootURL = root.url else { return nil }
+
+        var webSource = source
+        webSource.endpoint = rootURL
+        webSource.serverTrust = .system
+        guard let probeConfiguration = configuration.copy() as? URLSessionConfiguration else { return nil }
+        probeConfiguration.urlCredentialStorage = nil
+        probeConfiguration.httpCookieStorage = nil
+        probeConfiguration.httpShouldSetCookies = false
+        probeConfiguration.timeoutIntervalForResource = 5
+        guard let session = try? ProviderHTTPSession(
+            source: webSource,
+            authentication: .none,
+            trustedServerCertificate: nil,
+            configuration: probeConfiguration,
+            followsRedirects: false
+        ) else { return nil }
+        defer { session.close() }
+
+        func status(for url: URL) async -> Int? {
+            var request = URLRequest(url: url, timeoutInterval: 3)
+            request.httpMethod = "HEAD"
+            return try? await session.response(for: request).statusCode
+        }
+
+        let modern = await status(for: rootURL.appendingPathComponent("icingadb/hosts"))
+        guard modern == 404 || modern == 410, !Task.isCancelled else { return nil }
+        let legacy = rootURL.appendingPathComponent("monitoring")
+        guard let legacyStatus = await status(for: legacy.appendingPathComponent("list/hosts")),
+              (200..<300).contains(legacyStatus) else { return nil }
+        return legacy
     }
 
     public func testConnection(

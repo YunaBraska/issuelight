@@ -40,11 +40,30 @@ final class AppLanguageTests: XCTestCase {
         )
         XCTAssertEqual(
             AppLocalization.string("Zertifikatsprüfung aus", locale: Locale(identifier: "en")),
-            "Certificate check off"
+            "Certificate verification off"
         )
         XCTAssertEqual(
             AppLocalization.string("Zertifikatsprüfung aus", locale: Locale(identifier: "sv")),
             "Certifikatkontroll av"
+        )
+    }
+
+    func testProblemFiltersUseMonitoringTermsInTheSelectedLanguage() {
+        XCTAssertEqual(
+            AppLocalization.string("Wartungszeit", locale: Locale(identifier: "en")),
+            "In downtime"
+        )
+        XCTAssertEqual(
+            AppLocalization.string("Probleme durchsuchen", locale: Locale(identifier: "fr")),
+            "Rechercher des problèmes"
+        )
+        XCTAssertEqual(
+            AppLocalization.string("Keine Treffer", locale: Locale(identifier: "id")),
+            "Tidak ada hasil"
+        )
+        XCTAssertEqual(
+            AppLocalization.string("Ausgeblendete Probleme anzeigen", locale: Locale(identifier: "de")),
+            "Ausgeblendete Probleme anzeigen"
         )
     }
 

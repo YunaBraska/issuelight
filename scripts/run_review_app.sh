@@ -69,9 +69,6 @@ xcrun swiftc \
     -o "$review_seed_binary"
 "$review_seed_binary" "$review_sources_file" "$ISSUELIGHT_ICINGA_PORT" "$ISSUELIGHT_ICINGAWEB_PORT"
 
-credential_label="IssueLight Basic credential $review_source_id"
-security delete-internet-password \
-    -l "$credential_label" >/dev/null 2>&1 || true
 printf '%s\n' "$ISSUELIGHT_ICINGA_BASIC_PASSWORD" | \
     "$review_app/Contents/MacOS/$review_product_name" \
         --seed-review-password "https://localhost:$ISSUELIGHT_ICINGA_PORT"

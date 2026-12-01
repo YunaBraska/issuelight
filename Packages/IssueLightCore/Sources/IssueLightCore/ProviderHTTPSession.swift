@@ -30,7 +30,8 @@ final class ProviderHTTPSession {
         source: MonitoringSource,
         authentication: ProviderHTTPAuthentication,
         trustedServerCertificate: SecCertificate?,
-        configuration: URLSessionConfiguration
+        configuration: URLSessionConfiguration,
+        followsRedirects: Bool = true
     ) throws {
         guard let authority = ProviderHTTPAuthority(url: source.endpoint) else {
             throw ProviderHTTPError.failure(.invalidConfiguration([.missingHost]))
@@ -46,7 +47,8 @@ final class ProviderHTTPSession {
             authority: authority,
             trust: source.serverTrust,
             authentication: authentication,
-            trustedServerCertificate: trustedServerCertificate
+            trustedServerCertificate: trustedServerCertificate,
+            followsRedirects: followsRedirects
         )
         self.delegate = delegate
         session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
@@ -162,6 +164,7 @@ private final class ProviderHTTPSessionDelegate: NSObject, URLSessionDelegate, U
     private let trust: ServerTrustConfiguration
     private let authentication: ProviderHTTPAuthentication
     private let trustedServerCertificate: SecCertificate?
+    private let followsRedirects: Bool
     private let challengeStateLock = NSLock()
     private var recordedChallengeFailure: ConnectionFailure?
 
@@ -175,12 +178,14 @@ private final class ProviderHTTPSessionDelegate: NSObject, URLSessionDelegate, U
         authority: ProviderHTTPAuthority,
         trust: ServerTrustConfiguration,
         authentication: ProviderHTTPAuthentication,
-        trustedServerCertificate: SecCertificate?
+        trustedServerCertificate: SecCertificate?,
+        followsRedirects: Bool
     ) {
         self.authority = authority
         self.trust = trust
         self.authentication = authentication
         self.trustedServerCertificate = trustedServerCertificate
+        self.followsRedirects = followsRedirects
     }
 
     func urlSession(
@@ -276,7 +281,7 @@ private final class ProviderHTTPSessionDelegate: NSObject, URLSessionDelegate, U
         newRequest request: URLRequest,
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
-        guard let url = request.url,
+        guard followsRedirects, let url = request.url,
               ProviderHTTPAuthority(url: url) == authority else {
             completionHandler(nil)
             return

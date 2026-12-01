@@ -30,6 +30,11 @@ public struct NagiosCoreProvider: MonitoringProvider {
         self.now = now
     }
 
+    public func recognizesServerAddress(_ url: URLComponents) -> Bool {
+        let path = url.path.lowercased().split(separator: "/")
+        return path.contains("nagios") || path.last == "statusjson.cgi"
+    }
+
     public func endpointCandidates(from hint: String) -> [URL] {
         let trimmed = hint.trimmingCharacters(in: .whitespacesAndNewlines)
         let value = trimmed.isEmpty ? "localhost" : trimmed

@@ -19,12 +19,12 @@ public enum ProviderAccessResolution: @unchecked Sendable {
 }
 
 public struct ProviderAccessResolver: Sendable {
-    private let passwordVault: KeychainPasswordVault
+    private let passwordVault: KeychainVault
     private let identityCatalog: KeychainIdentityCatalog
     private let certificateCatalog: KeychainServerCertificateCatalog
 
     public init(
-        passwordVault: KeychainPasswordVault,
+        passwordVault: KeychainVault,
         identityCatalog: KeychainIdentityCatalog,
         certificateCatalog: KeychainServerCertificateCatalog
     ) {
