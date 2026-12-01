@@ -124,9 +124,11 @@ public actor KeychainPasswordVault {
         query[kSecUseAuthenticationContext as String] = authenticationContext
 
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = try KeychainInteraction.fail.withLegacyAccess(onError: KeychainPasswordVaultError.unexpectedStatus) {
+            SecItemCopyMatching(query as CFDictionary, &result)
+        }
         if status == errSecItemNotFound { return nil }
-        if status == errSecInteractionNotAllowed {
+        if status == errSecInteractionNotAllowed || status == errSecAuthFailed || status == errSecUserCanceled {
             throw KeychainPasswordVaultError.interactionNotAllowed
         }
         guard status == errSecSuccess else {
@@ -148,7 +150,9 @@ public actor KeychainPasswordVault {
         query[kSecUseAuthenticationContext as String] = authenticationContext
 
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = try KeychainInteraction.fail.withLegacyAccess(onError: KeychainPasswordVaultError.unexpectedStatus) {
+            SecItemCopyMatching(query as CFDictionary, &result)
+        }
         if status == errSecItemNotFound { return false }
         guard status == errSecSuccess,
               let attributes = result as? [String: Any],
@@ -166,20 +170,22 @@ public actor KeychainPasswordVault {
         query = keychainContext?.matching(query) ?? query
         _ = try containsCredentialSecret(for: scope)
         query[kSecAttrLabel as String] = scope.ownershipLabel
-        let attributes = [kSecValueData as String: Data(secret.utf8)]
-        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        let secretData = Data(secret.utf8)
+        let attributes = [kSecValueData as String: secretData]
+        try KeychainInteraction.allow.withLegacyAccess(onError: KeychainPasswordVaultError.unexpectedStatus) {
+            let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+            if updateStatus == errSecSuccess { return }
+            guard updateStatus == errSecItemNotFound else {
+                throw KeychainPasswordVaultError.unexpectedStatus(updateStatus)
+            }
 
-        if updateStatus == errSecSuccess { return }
-        guard updateStatus == errSecItemNotFound else {
-            throw KeychainPasswordVaultError.unexpectedStatus(updateStatus)
-        }
-
-        var newItem = keychainContext?.adding(keychainQuery(for: scope)) ?? keychainQuery(for: scope)
-        newItem[kSecAttrLabel as String] = scope.ownershipLabel
-        newItem[kSecValueData as String] = Data(secret.utf8)
-        let addStatus = SecItemAdd(newItem as CFDictionary, nil)
-        guard addStatus == errSecSuccess else {
-            throw KeychainPasswordVaultError.unexpectedStatus(addStatus)
+            var newItem = keychainContext?.adding(keychainQuery(for: scope)) ?? keychainQuery(for: scope)
+            newItem[kSecAttrLabel as String] = scope.ownershipLabel
+            newItem[kSecValueData as String] = secretData
+            let addStatus = SecItemAdd(newItem as CFDictionary, nil)
+            guard addStatus == errSecSuccess else {
+                throw KeychainPasswordVaultError.unexpectedStatus(addStatus)
+            }
         }
     }
 
@@ -188,7 +194,9 @@ public actor KeychainPasswordVault {
         var query = keychainQuery(for: scope)
         query = keychainContext?.matching(query) ?? query
         query[kSecAttrLabel as String] = scope.ownershipLabel
-        let status = SecItemDelete(query as CFDictionary)
+        let status = try KeychainInteraction.allow.withLegacyAccess(onError: KeychainPasswordVaultError.unexpectedStatus) {
+            SecItemDelete(query as CFDictionary)
+        }
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw KeychainPasswordVaultError.unexpectedStatus(status)
         }

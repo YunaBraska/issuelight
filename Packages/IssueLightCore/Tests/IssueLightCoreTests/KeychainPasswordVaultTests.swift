@@ -124,43 +124,10 @@ final class KeychainPasswordVaultTests: XCTestCase {
     }
 
     func testForeignLegacyCredentialFailsWithoutRequestingItsSecret() async throws {
-        let source = source(id: UUID(), account: "foreign-operator")
-        let scope = try BasicCredentialScope(source: source)
-        let label = "IssueLight foreign credential \(source.id.uuidString.lowercased())"
-        let path = "/issuelight/sources/\(source.id.uuidString.lowercased())"
-        let keychainPath = testKeychain.fileURL.path
-        let add = Process()
-        add.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-        add.arguments = [
-            "add-internet-password",
-            "-a", scope.account,
-            "-s", scope.server,
-            "-P", String(scope.port),
-            "-r", "htps",
-            "-t", "http",
-            "-p", path,
-            "-l", label,
-            "-w", "foreign-test-secret",
-            "-T", "/usr/bin/security",
-            keychainPath,
-        ]
-        add.standardOutput = FileHandle.nullDevice
-        add.standardError = FileHandle.nullDevice
-        try add.run()
-        add.waitUntilExit()
-        XCTAssertEqual(add.terminationStatus, 0)
-
-        addTeardownBlock {
-            let delete = Process()
-            delete.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-            delete.arguments = ["delete-internet-password", "-l", label, keychainPath]
-            delete.standardOutput = FileHandle.nullDevice
-            delete.standardError = FileHandle.nullDevice
-            try? delete.run()
-            delete.waitUntilExit()
-        }
-
+        let scope = try BasicCredentialScope(source: source(id: UUID(), account: "foreign-operator"))
+        try addLegacyPassword(for: scope, label: "Foreign credential")
         let vault = KeychainPasswordVault(keychainContext: testKeychain.context)
+
         do {
             _ = try await vault.password(for: scope)
             XCTFail("Expected the foreign Keychain item to be rejected")
@@ -170,11 +137,41 @@ final class KeychainPasswordVaultTests: XCTestCase {
     }
 
     func testForeignLegacyCredentialIsNotReportedAsUsableWithoutRequestingItsSecret() async throws {
-        let source = source(id: UUID(), account: "foreign-presence-check")
-        let scope = try BasicCredentialScope(source: source)
-        let label = "IssueLight foreign credential \(source.id.uuidString.lowercased())"
-        let path = "/issuelight/sources/\(source.id.uuidString.lowercased())"
-        let keychainPath = testKeychain.fileURL.path
+        let scope = try BasicCredentialScope(source: source(id: UUID(), account: "foreign-presence-check"))
+        try addLegacyPassword(for: scope, label: "Foreign credential")
+        let vault = KeychainPasswordVault(keychainContext: testKeychain.context)
+
+        do {
+            _ = try await vault.containsPassword(for: scope)
+            XCTFail("Expected an inaccessible Keychain item to be rejected")
+        } catch {
+            XCTAssertEqual(error as? KeychainPasswordVaultError, .interactionNotAllowed)
+        }
+    }
+
+    func testPasswordProtectedByLegacyApplicationACLReturnsAccessErrorWithoutPrompt() async throws {
+        let scope = try BasicCredentialScope(source: source(id: UUID(), account: "review-build"))
+        try addLegacyPassword(for: scope, label: scope.ownershipLabel)
+        let vault = KeychainPasswordVault(keychainContext: testKeychain.context)
+
+        let credentialExists = try await vault.containsPassword(for: scope)
+        XCTAssertTrue(credentialExists)
+        var previousInteraction: DarwinBoolean = true
+        XCTAssertEqual(SecKeychainGetUserInteractionAllowed(&previousInteraction), errSecSuccess)
+
+        do {
+            _ = try await vault.password(for: scope)
+            XCTFail("Expected the legacy ACL to block access")
+        } catch {
+            XCTAssertEqual(error as? KeychainPasswordVaultError, .interactionNotAllowed)
+        }
+
+        var currentInteraction: DarwinBoolean = true
+        XCTAssertEqual(SecKeychainGetUserInteractionAllowed(&currentInteraction), errSecSuccess)
+        XCTAssertEqual(currentInteraction.boolValue, previousInteraction.boolValue)
+    }
+
+    private func addLegacyPassword(for scope: BasicCredentialScope, label: String) throws {
         let add = Process()
         add.executableURL = URL(fileURLWithPath: "/usr/bin/security")
         add.arguments = [
@@ -184,35 +181,17 @@ final class KeychainPasswordVaultTests: XCTestCase {
             "-P", String(scope.port),
             "-r", "htps",
             "-t", "http",
-            "-p", path,
+            "-p", "/issuelight/sources/\(scope.sourceID.uuidString.lowercased())",
             "-l", label,
-            "-w", "foreign-test-secret",
+            "-w", "fixture-password",
             "-T", "/usr/bin/security",
-            keychainPath,
+            testKeychain.fileURL.path,
         ]
         add.standardOutput = FileHandle.nullDevice
         add.standardError = FileHandle.nullDevice
         try add.run()
         add.waitUntilExit()
         XCTAssertEqual(add.terminationStatus, 0)
-
-        addTeardownBlock {
-            let delete = Process()
-            delete.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-            delete.arguments = ["delete-internet-password", "-l", label, keychainPath]
-            delete.standardOutput = FileHandle.nullDevice
-            delete.standardError = FileHandle.nullDevice
-            try? delete.run()
-            delete.waitUntilExit()
-        }
-
-        let vault = KeychainPasswordVault(keychainContext: testKeychain.context)
-        do {
-            _ = try await vault.containsPassword(for: scope)
-            XCTFail("Expected an inaccessible Keychain item to be rejected")
-        } catch {
-            XCTAssertEqual(error as? KeychainPasswordVaultError, .interactionNotAllowed)
-        }
     }
 
     func testCredentialScopeRequiresBasicAuthentication() {
