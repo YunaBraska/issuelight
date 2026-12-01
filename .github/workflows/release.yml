@@ -20,11 +20,9 @@ jobs:
     with:
       force: ${{ inputs.force }}
       macos_update_public_key: ${{ vars.MACOS_UPDATE_PUBLIC_KEY }}
-      app_store_app_name: IssueLight
-      app_store_bundle_id: berlin.yuna.issuelight
       release_notes_prefix: |
         ## Compatibility
 
         - Requires macOS 14 or later.
-        - Direct downloads update through the signed IssueLight feed. App Store builds update through Apple.
+        - Direct downloads update through the signed IssueLight feed.
     secrets: inherit
