@@ -96,7 +96,8 @@ provider confirms the command.
 ### Notifications
 
 - `NOTIFY-001` Notifications MUST be disabled by default. IssueLight MUST ask
-  macOS for notification access only through the Allow Notifications button.
+  macOS for notification access only through the Allow Notifications button in
+  General settings.
 - `NOTIFY-002` The first successful snapshot in an app session MUST establish
   a baseline without notifying. A later newly actionable issue or severity
   escalation MAY notify according to that source's selected policy. The summary
@@ -112,7 +113,8 @@ provider confirms the command.
 - `NOTIFY-005` A notification click MUST use the same provider-built web target
   and direct-first SSH-tunnel behavior as an issue-row click. Navigation
   targets MUST remain in memory and MUST NOT be added to notification metadata.
-- `NOTIFY-006` Notification policies MUST be source-scoped, survive relaunch,
+- `NOTIFY-006` Notification policies MUST be edited in the respective source
+  settings, survive relaunch,
   and be removed when their source is deleted. An unauthoritative empty source
   list during startup MUST NOT erase stored policy.
 - `NOTIFY-007` IssueLight MUST clear its previously delivered summaries at app

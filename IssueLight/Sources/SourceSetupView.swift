@@ -10,6 +10,7 @@ struct SourceSetupView: View {
     }
 
     @ObservedObject var model: IssueLightModel
+    private let notificationPolicy: (UUID) -> Binding<IssueNotificationPolicy>
     @Environment(\.locale) private var locale
     private let certificateContentTypes: [UTType] = [
         UTType(filenameExtension: "cer") ?? .data,
@@ -34,9 +35,11 @@ struct SourceSetupView: View {
 
     init(
         model: IssueLightModel,
-        initiallyShowsSSHOverrides: Bool = false
+        initiallyShowsSSHOverrides: Bool = false,
+        notificationPolicy: @escaping (UUID) -> Binding<IssueNotificationPolicy>
     ) {
         self.model = model
+        self.notificationPolicy = notificationPolicy
         _isShowingSSHOverrides = State(initialValue: initiallyShowsSSHOverrides)
     }
 
@@ -194,6 +197,23 @@ struct SourceSetupView: View {
                         Text(verbatim: localized("Neue Quelle"))
                     } else {
                         Text(verbatim: localized("Quelle"))
+                    }
+                }
+
+                if let source = model.selectedSource {
+                    Section {
+                        Picker(localized("Benachrichtigungen"), selection: notificationPolicy(source.id)) {
+                            ForEach(IssueNotificationPolicy.allCases, id: \.self) { policy in
+                                Text(verbatim: policy.displayName(locale: locale)).tag(policy)
+                            }
+                        }
+                        .accessibilityLabel(localized("Benachrichtigungen für \(source.name)"))
+                        .accessibilityIdentifier("source-notification-policy")
+                    } footer: {
+                        Text(verbatim: localized(
+                            "Nur neue oder verschärfte Probleme werden gemeldet. Mitteilungen verbergen Monitoring-Details."
+                        ))
+                        .textSelection(.enabled)
                     }
                 }
 

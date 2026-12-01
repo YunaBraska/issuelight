@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "de",
   "strings": {
+    "Allgemein": {"localizations":{"ar":{"stringUnit":{"state":"translated","value":"عام"}},"bn":{"stringUnit":{"state":"translated","value":"সাধারণ"}},"de":{"stringUnit":{"state":"translated","value":"Allgemein"}},"en":{"stringUnit":{"state":"translated","value":"General"}},"es":{"stringUnit":{"state":"translated","value":"General"}},"fr":{"stringUnit":{"state":"translated","value":"Général"}},"ha":{"stringUnit":{"state":"translated","value":"Na gaba ɗaya"}},"hi":{"stringUnit":{"state":"translated","value":"सामान्य"}},"id":{"stringUnit":{"state":"translated","value":"Umum"}},"ja":{"stringUnit":{"state":"translated","value":"一般"}},"mr":{"stringUnit":{"state":"translated","value":"सामान्य"}},"pcm":{"stringUnit":{"state":"translated","value":"General"}},"pt":{"stringUnit":{"state":"translated","value":"Geral"}},"ru":{"stringUnit":{"state":"translated","value":"Основные"}},"sv":{"stringUnit":{"state":"translated","value":"Allmänt"}},"sw":{"stringUnit":{"state":"translated","value":"Jumla"}},"te":{"stringUnit":{"state":"translated","value":"సాధారణం"}},"tr":{"stringUnit":{"state":"translated","value":"Genel"}},"ur":{"stringUnit":{"state":"translated","value":"عمومی"}},"vi":{"stringUnit":{"state":"translated","value":"Cài đặt chung"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"通用"}}}},
     "Benachrichtigungen erlauben": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Allow Notifications"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"允许通知"}},"hi":{"stringUnit":{"state":"translated","value":"सूचनाओं की अनुमति दें"}},"es":{"stringUnit":{"state":"translated","value":"Permitir notificaciones"}},"ar":{"stringUnit":{"state":"translated","value":"السماح بالإشعارات"}},"fr":{"stringUnit":{"state":"translated","value":"Autoriser les notifications"}},"bn":{"stringUnit":{"state":"translated","value":"বিজ্ঞপ্তির অনুমতি দিন"}},"pt":{"stringUnit":{"state":"translated","value":"Permitir notificações"}},"id":{"stringUnit":{"state":"translated","value":"Izinkan notifikasi"}},"ur":{"stringUnit":{"state":"translated","value":"اطلاعات کی اجازت دیں"}},"ru":{"stringUnit":{"state":"translated","value":"Разрешить уведомления"}},"de":{"stringUnit":{"state":"translated","value":"Mitteilungen erlauben"}},"ja":{"stringUnit":{"state":"translated","value":"通知を許可"}},"pcm":{"stringUnit":{"state":"translated","value":"Allow notifications"}},"mr":{"stringUnit":{"state":"translated","value":"सूचनांना परवानगी द्या"}},"vi":{"stringUnit":{"state":"translated","value":"Cho phép thông báo"}},"te":{"stringUnit":{"state":"translated","value":"నోటిఫికేషన్‌లను అనుమతించండి"}},"sw":{"stringUnit":{"state":"translated","value":"Ruhusu arifa"}},"ha":{"stringUnit":{"state":"translated","value":"Ba da izinin sanarwa"}},"tr":{"stringUnit":{"state":"translated","value":"Bildirimlere izin ver"}},"sv":{"stringUnit":{"state":"translated","value":"Tillåt aviseringar"}}}},
     "Aktiv": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Active"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已启用"}},"hi":{"stringUnit":{"state":"translated","value":"सक्रिय"}},"es":{"stringUnit":{"state":"translated","value":"Activadas"}},"ar":{"stringUnit":{"state":"translated","value":"مفعّلة"}},"fr":{"stringUnit":{"state":"translated","value":"Activées"}},"bn":{"stringUnit":{"state":"translated","value":"সক্রিয়"}},"pt":{"stringUnit":{"state":"translated","value":"Ativas"}},"id":{"stringUnit":{"state":"translated","value":"Aktif"}},"ur":{"stringUnit":{"state":"translated","value":"فعال"}},"ru":{"stringUnit":{"state":"translated","value":"Включены"}},"de":{"stringUnit":{"state":"translated","value":"Aktiv"}},"ja":{"stringUnit":{"state":"translated","value":"有効"}},"pcm":{"stringUnit":{"state":"translated","value":"Dey active"}},"mr":{"stringUnit":{"state":"translated","value":"सक्रिय"}},"vi":{"stringUnit":{"state":"translated","value":"Đang bật"}},"te":{"stringUnit":{"state":"translated","value":"సక్రియం"}},"sw":{"stringUnit":{"state":"translated","value":"Zimewashwa"}},"ha":{"stringUnit":{"state":"translated","value":"A kunne"}},"tr":{"stringUnit":{"state":"translated","value":"Etkin"}},"sv":{"stringUnit":{"state":"translated","value":"Aktiva"}}}},
     "Problemdetails kopieren": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Copy Problem Details"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"复制问题详情"}},"hi":{"stringUnit":{"state":"translated","value":"समस्या का विवरण कॉपी करें"}},"es":{"stringUnit":{"state":"translated","value":"Copiar detalles del problema"}},"ar":{"stringUnit":{"state":"translated","value":"نسخ تفاصيل المشكلة"}},"fr":{"stringUnit":{"state":"translated","value":"Copier les détails du problème"}},"bn":{"stringUnit":{"state":"translated","value":"সমস্যার বিবরণ কপি করুন"}},"pt":{"stringUnit":{"state":"translated","value":"Copiar detalhes do problema"}},"id":{"stringUnit":{"state":"translated","value":"Salin detail masalah"}},"ur":{"stringUnit":{"state":"translated","value":"مسئلے کی تفصیلات نقل کریں"}},"ru":{"stringUnit":{"state":"translated","value":"Скопировать сведения о проблеме"}},"de":{"stringUnit":{"state":"translated","value":"Problemdetails kopieren"}},"ja":{"stringUnit":{"state":"translated","value":"問題の詳細をコピー"}},"pcm":{"stringUnit":{"state":"translated","value":"Copy problem details"}},"mr":{"stringUnit":{"state":"translated","value":"समस्येचे तपशील कॉपी करा"}},"vi":{"stringUnit":{"state":"translated","value":"Sao chép chi tiết sự cố"}},"te":{"stringUnit":{"state":"translated","value":"సమస్య వివరాలను కాపీ చేయండి"}},"sw":{"stringUnit":{"state":"translated","value":"Nakili maelezo ya tatizo"}},"ha":{"stringUnit":{"state":"translated","value":"Kwafi bayanan matsalar"}},"tr":{"stringUnit":{"state":"translated","value":"Sorun ayrıntılarını kopyala"}},"sv":{"stringUnit":{"state":"translated","value":"Kopiera probleminformation"}}}},
@@ -31,7 +32,6 @@
     "Hosts durchsuchen": {"localizations":{"ar":{"stringUnit":{"state":"translated","value":"البحث عن المضيفين"}},"bn":{"stringUnit":{"state":"translated","value":"হোস্ট খুঁজুন"}},"de":{"stringUnit":{"state":"translated","value":"Hosts suchen"}},"en":{"stringUnit":{"state":"translated","value":"Search hosts"}},"es":{"stringUnit":{"state":"translated","value":"Buscar hosts"}},"fr":{"stringUnit":{"state":"translated","value":"Rechercher des hôtes"}},"ha":{"stringUnit":{"state":"translated","value":"Nemi rundunoni"}},"hi":{"stringUnit":{"state":"translated","value":"होस्ट खोजें"}},"id":{"stringUnit":{"state":"translated","value":"Cari host"}},"ja":{"stringUnit":{"state":"translated","value":"ホストを検索"}},"mr":{"stringUnit":{"state":"translated","value":"होस्ट शोधा"}},"pcm":{"stringUnit":{"state":"translated","value":"Find hosts"}},"pt":{"stringUnit":{"state":"translated","value":"Pesquisar hosts"}},"ru":{"stringUnit":{"state":"translated","value":"Поиск узлов"}},"sv":{"stringUnit":{"state":"translated","value":"Sök värdar"}},"sw":{"stringUnit":{"state":"translated","value":"Tafuta hosti"}},"te":{"stringUnit":{"state":"translated","value":"హోస్ట్‌లను వెతకండి"}},"tr":{"stringUnit":{"state":"translated","value":"Ana bilgisayarları ara"}},"ur":{"stringUnit":{"state":"translated","value":"ہوسٹ تلاش کریں"}},"vi":{"stringUnit":{"state":"translated","value":"Tìm máy chủ"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"搜索主机"}}}},
     "Vergleiche den SHA-256-Fingerprint vor der Bestätigung mit einer vertrauenswürdigen Angabe deines Administrators.": {"localizations":{"ar":{"stringUnit":{"state":"translated","value":"قارن بصمة SHA-256 قبل التأكيد بقيمة موثوقة من مسؤول النظام."}},"bn":{"stringUnit":{"state":"translated","value":"নিশ্চিত করার আগে আপনার প্রশাসকের বিশ্বস্ত মানের সঙ্গে SHA-256 ফিঙ্গারপ্রিন্ট মিলিয়ে নিন।"}},"de":{"stringUnit":{"state":"translated","value":"Vergleiche den SHA-256-Fingerprint vor der Bestätigung mit einer vertrauenswürdigen Angabe deines Administrators."}},"en":{"stringUnit":{"state":"translated","value":"Before confirming, compare the SHA-256 fingerprint with a trusted value from your administrator."}},"es":{"stringUnit":{"state":"translated","value":"Antes de confirmar, compara la huella SHA-256 con un valor de confianza proporcionado por tu administrador."}},"fr":{"stringUnit":{"state":"translated","value":"Avant de confirmer, comparez l’empreinte SHA-256 à une valeur fiable fournie par votre administrateur."}},"ha":{"stringUnit":{"state":"translated","value":"Kafin ka tabbatar, kwatanta sawun SHA-256 da amintaccen ƙima daga mai gudanarwarka."}},"hi":{"stringUnit":{"state":"translated","value":"पुष्टि से पहले SHA-256 फ़िंगरप्रिंट की तुलना अपने व्यवस्थापक से मिले विश्वसनीय मान से करें।"}},"id":{"stringUnit":{"state":"translated","value":"Sebelum mengonfirmasi, bandingkan sidik jari SHA-256 dengan nilai tepercaya dari administrator Anda."}},"ja":{"stringUnit":{"state":"translated","value":"確認する前に、SHA-256 フィンガープリントを管理者から入手した信頼できる値と比較してください。"}},"mr":{"stringUnit":{"state":"translated","value":"पुष्टी करण्यापूर्वी SHA-256 फिंगरप्रिंटची प्रशासकाने दिलेल्या विश्वसनीय मूल्यासोबत तुलना करा."}},"pcm":{"stringUnit":{"state":"translated","value":"Before you confirm, compare di SHA-256 fingerprint with trusted value from your administrator."}},"pt":{"stringUnit":{"state":"translated","value":"Antes de confirmar, compare a impressão digital SHA-256 com um valor fidedigno fornecido pelo administrador."}},"ru":{"stringUnit":{"state":"translated","value":"Перед подтверждением сравните отпечаток SHA-256 с доверенным значением от администратора."}},"sv":{"stringUnit":{"state":"translated","value":"Jämför SHA-256-fingeravtrycket med ett betrott värde från administratören innan du bekräftar."}},"sw":{"stringUnit":{"state":"translated","value":"Kabla ya kuthibitisha, linganisha alama ya SHA-256 na thamani inayoaminika kutoka kwa msimamizi."}},"te":{"stringUnit":{"state":"translated","value":"నిర్ధారించే ముందు SHA-256 వేలిముద్రను మీ నిర్వాహకుడు ఇచ్చిన విశ్వసనీయ విలువతో పోల్చండి."}},"tr":{"stringUnit":{"state":"translated","value":"Onaylamadan önce SHA-256 parmak izini yöneticinizden aldığınız güvenilir değerle karşılaştırın."}},"ur":{"stringUnit":{"state":"translated","value":"تصدیق سے پہلے SHA-256 فنگر پرنٹ کا اپنے منتظم سے ملنے والی قابلِ اعتماد قدر سے موازنہ کریں۔"}},"vi":{"stringUnit":{"state":"translated","value":"Trước khi xác nhận, hãy so sánh dấu vân tay SHA-256 với giá trị đáng tin cậy do quản trị viên cung cấp."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"确认前，请将 SHA-256 指纹与管理员提供的可信值进行比较。"}}}},
     "Zertifikat vertrauen": {"localizations":{"ar":{"stringUnit":{"state":"translated","value":"الوثوق بالشهادة"}},"bn":{"stringUnit":{"state":"translated","value":"সার্টিফিকেটে আস্থা রাখুন"}},"de":{"stringUnit":{"state":"translated","value":"Zertifikat vertrauen"}},"en":{"stringUnit":{"state":"translated","value":"Trust certificate"}},"es":{"stringUnit":{"state":"translated","value":"Confiar en el certificado"}},"fr":{"stringUnit":{"state":"translated","value":"Faire confiance au certificat"}},"ha":{"stringUnit":{"state":"translated","value":"Amince da takardar shaida"}},"hi":{"stringUnit":{"state":"translated","value":"प्रमाणपत्र पर भरोसा करें"}},"id":{"stringUnit":{"state":"translated","value":"Percayai sertifikat"}},"ja":{"stringUnit":{"state":"translated","value":"証明書を信頼"}},"mr":{"stringUnit":{"state":"translated","value":"प्रमाणपत्रावर विश्वास ठेवा"}},"pcm":{"stringUnit":{"state":"translated","value":"Trust certificate"}},"pt":{"stringUnit":{"state":"translated","value":"Confiar no certificado"}},"ru":{"stringUnit":{"state":"translated","value":"Доверять сертификату"}},"sv":{"stringUnit":{"state":"translated","value":"Lita på certifikatet"}},"sw":{"stringUnit":{"state":"translated","value":"Amini cheti"}},"te":{"stringUnit":{"state":"translated","value":"సర్టిఫికేట్‌ను విశ్వసించు"}},"tr":{"stringUnit":{"state":"translated","value":"Sertifikaya güven"}},"ur":{"stringUnit":{"state":"translated","value":"سرٹیفکیٹ پر اعتماد کریں"}},"vi":{"stringUnit":{"state":"translated","value":"Tin cậy chứng chỉ"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"信任证书"}}}},
-    "Keine Quellen": {"localizations":{"ar":{"stringUnit":{"state":"translated","value":"لا توجد مصادر"}},"bn":{"stringUnit":{"state":"translated","value":"কোনো উৎস নেই"}},"en":{"stringUnit":{"state":"translated","value":"No sources"}},"es":{"stringUnit":{"state":"translated","value":"Sin fuentes"}},"fr":{"stringUnit":{"state":"translated","value":"Aucune source"}},"ha":{"stringUnit":{"state":"translated","value":"Babu tushe"}},"hi":{"stringUnit":{"state":"translated","value":"कोई स्रोत नहीं"}},"id":{"stringUnit":{"state":"translated","value":"Tidak ada sumber"}},"ja":{"stringUnit":{"state":"translated","value":"ソースなし"}},"mr":{"stringUnit":{"state":"translated","value":"कोणतेही स्त्रोत नाहीत"}},"pcm":{"stringUnit":{"state":"translated","value":"No source"}},"pt":{"stringUnit":{"state":"translated","value":"Sem origens"}},"ru":{"stringUnit":{"state":"translated","value":"Нет источников"}},"sv":{"stringUnit":{"state":"translated","value":"Inga källor"}},"sw":{"stringUnit":{"state":"translated","value":"Hakuna vyanzo"}},"te":{"stringUnit":{"state":"translated","value":"మూలాలు లేవు"}},"tr":{"stringUnit":{"state":"translated","value":"Kaynak yok"}},"ur":{"stringUnit":{"state":"translated","value":"کوئی سورس نہیں"}},"vi":{"stringUnit":{"state":"translated","value":"Không có nguồn"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"无数据源"}}}},
     "Nur kritisch": {"localizations":{"ar":{"stringUnit":{"state":"translated","value":"الحرجة فقط"}},"bn":{"stringUnit":{"state":"translated","value":"শুধু গুরুতর"}},"en":{"stringUnit":{"state":"translated","value":"Critical only"}},"es":{"stringUnit":{"state":"translated","value":"Solo críticos"}},"fr":{"stringUnit":{"state":"translated","value":"Critiques uniquement"}},"ha":{"stringUnit":{"state":"translated","value":"Masu tsanani kawai"}},"hi":{"stringUnit":{"state":"translated","value":"केवल गंभीर"}},"id":{"stringUnit":{"state":"translated","value":"Hanya kritis"}},"ja":{"stringUnit":{"state":"translated","value":"重大のみ"}},"mr":{"stringUnit":{"state":"translated","value":"फक्त गंभीर"}},"pcm":{"stringUnit":{"state":"translated","value":"Critical only"}},"pt":{"stringUnit":{"state":"translated","value":"Apenas críticos"}},"ru":{"stringUnit":{"state":"translated","value":"Только критические"}},"sv":{"stringUnit":{"state":"translated","value":"Endast kritiska"}},"sw":{"stringUnit":{"state":"translated","value":"Muhimu pekee"}},"te":{"stringUnit":{"state":"translated","value":"క్లిష్టమైనవి మాత్రమే"}},"tr":{"stringUnit":{"state":"translated","value":"Yalnızca kritik"}},"ur":{"stringUnit":{"state":"translated","value":"صرف سنگین"}},"vi":{"stringUnit":{"state":"translated","value":"Chỉ nghiêm trọng"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"仅严重"}}}},
     "Warnungen und kritisch": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Warnungen und kritische Probleme"}},"ar":{"stringUnit":{"state":"translated","value":"التحذيرات والمشكلات الحرجة"}},"bn":{"stringUnit":{"state":"translated","value":"সতর্কতা ও গুরুতর সমস্যা"}},"en":{"stringUnit":{"state":"translated","value":"Warnings and critical problems"}},"es":{"stringUnit":{"state":"translated","value":"Avisos y problemas críticos"}},"fr":{"stringUnit":{"state":"translated","value":"Avertissements et problèmes critiques"}},"ha":{"stringUnit":{"state":"translated","value":"Gargaɗi da matsaloli masu tsanani"}},"hi":{"stringUnit":{"state":"translated","value":"चेतावनियाँ और गंभीर समस्याएँ"}},"id":{"stringUnit":{"state":"translated","value":"Peringatan dan masalah kritis"}},"ja":{"stringUnit":{"state":"translated","value":"警告と重大な問題"}},"mr":{"stringUnit":{"state":"translated","value":"इशारे आणि गंभीर समस्या"}},"pcm":{"stringUnit":{"state":"translated","value":"Warnings and serious problems"}},"pt":{"stringUnit":{"state":"translated","value":"Avisos e problemas críticos"}},"ru":{"stringUnit":{"state":"translated","value":"Предупреждения и критические проблемы"}},"sv":{"stringUnit":{"state":"translated","value":"Varningar och kritiska problem"}},"sw":{"stringUnit":{"state":"translated","value":"Maonyo na matatizo makubwa"}},"te":{"stringUnit":{"state":"translated","value":"హెచ్చరికలు, తీవ్ర సమస్యలు"}},"tr":{"stringUnit":{"state":"translated","value":"Uyarılar ve kritik sorunlar"}},"ur":{"stringUnit":{"state":"translated","value":"انتباہات اور سنگین مسائل"}},"vi":{"stringUnit":{"state":"translated","value":"Cảnh báo và sự cố nghiêm trọng"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"警告和严重问题"}}}},
     "Aktiviere IssueLight unter Systemeinstellungen › Mitteilungen.": {"localizations":{"ar":{"stringUnit":{"state":"translated","value":"فعّل IssueLight في إعدادات النظام › الإشعارات."}},"bn":{"stringUnit":{"state":"translated","value":"সিস্টেম সেটিংস › বিজ্ঞপ্তি-তে IssueLight চালু করুন।"}},"en":{"stringUnit":{"state":"translated","value":"Enable IssueLight in System Settings › Notifications."}},"es":{"stringUnit":{"state":"translated","value":"Activa IssueLight en Ajustes del Sistema › Notificaciones."}},"fr":{"stringUnit":{"state":"translated","value":"Activez IssueLight dans Réglages Système › Notifications."}},"ha":{"stringUnit":{"state":"translated","value":"Kunna IssueLight a Saitunan Tsari › Sanarwa."}},"hi":{"stringUnit":{"state":"translated","value":"सिस्टम सेटिंग्स › सूचनाएँ में IssueLight चालू करें।"}},"id":{"stringUnit":{"state":"translated","value":"Aktifkan IssueLight di Pengaturan Sistem › Pemberitahuan."}},"ja":{"stringUnit":{"state":"translated","value":"システム設定 › 通知で IssueLight を有効にしてください。"}},"mr":{"stringUnit":{"state":"translated","value":"सिस्टम सेटिंग्ज › सूचना येथे IssueLight सुरू करा."}},"pcm":{"stringUnit":{"state":"translated","value":"Enable IssueLight for System Settings › Notifications."}},"pt":{"stringUnit":{"state":"translated","value":"Ative o IssueLight em Definições do Sistema › Notificações."}},"ru":{"stringUnit":{"state":"translated","value":"Включите IssueLight в Системных настройках › Уведомления."}},"sv":{"stringUnit":{"state":"translated","value":"Aktivera IssueLight i Systeminställningar › Notiser."}},"sw":{"stringUnit":{"state":"translated","value":"Washa IssueLight katika Mipangilio ya Mfumo › Arifa."}},"te":{"stringUnit":{"state":"translated","value":"సిస్టమ్ సెట్టింగ్‌లు › నోటిఫికేషన్‌లలో IssueLightను ప్రారంభించండి."}},"tr":{"stringUnit":{"state":"translated","value":"Sistem Ayarları › Bildirimler bölümünde IssueLight’ı etkinleştirin."}},"ur":{"stringUnit":{"state":"translated","value":"سسٹم سیٹنگز › اطلاعات میں IssueLight فعال کریں۔"}},"vi":{"stringUnit":{"state":"translated","value":"Bật IssueLight trong Cài đặt hệ thống › Thông báo."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"请在系统设置 › 通知中启用 IssueLight。"}}}},
@@ -13246,110 +13246,6 @@
         }
       }
     },
-    "IssueLight folgt der App-Sprache aus den macOS-Systemeinstellungen.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight يتبع لغة التطبيق من إعدادات النظام macOS."
-          }
-        },
-        "bn": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight macOS সিস্টেম সেটিংস থেকে অ্যাপের ভাষা অনুসরণ করে।"
-          }
-        },
-        "en": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight follows the app language from the macOS system settings."
-          }
-        },
-        "es": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight sigue el idioma de la aplicación desde la configuración del sistema macOS."
-          }
-        },
-        "fr": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight suit la langue de l'application des paramètres système macOS."
-          }
-        },
-        "ha": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight yana bin harshen manhaja daga saitunan tsarin macOS."
-          }
-        },
-        "hi": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight, macOS सिस्टम सेटिंग्स से ऐप भाषा का अनुसरण करता है।"
-          }
-        },
-        "id": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight mengikuti bahasa aplikasi dari pengaturan sistem macOS."
-          }
-        },
-        "ja": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight は、システム設定 macOS のアプリ言語に従います。"
-          }
-        },
-        "mr": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight अॅप भाषा macOS-सिस्टम सेटिंग्जपासून अनुसरते."
-          }
-        },
-        "pcm": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight dey follow di app language from macOS system settings."
-          }
-        },
-        "pt": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight segue o idioma do aplicativo nas configurações do sistema macOS."
-          }
-        },
-        "ru": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight соответствует языку приложения из системных настроек macOS."
-          }
-        },
-        "sv": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight följer appens språk från macOS-systeminställningarna."
-          }
-        },
-        "sw": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight inafuata lugha ya programu kutoka mipangilio ya mfumo wa macOS."
-          }
-        },
-        "te": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight macOS-సిస్టమ్ సెట్టింగ్లలోని యాప్ భాషను అనుసరిస్తుంది."
-          }
-        },
-        "tr": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight, App dilini macOS-sistem ayarlarından izler."
-          }
-        },
-        "ur": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight macOS سسٹم کی ترتیبات سے ایپ کی زبان کی پیروی کرتا ہے۔"
-          }
-        },
-        "vi": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight tuân theo ngôn ngữ ứng dụng từ cài đặt hệ thống macOS."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight 遵循 macOS 系统设置中的应用程序语言。"
-          }
-        }
-      }
-    },
     "IssueLight fragt Hosts und Services bei der Quelle ab.": {
       "localizations": {
         "ar": {
@@ -13450,110 +13346,6 @@
         "zh-Hans": {
           "stringUnit": { "state": "translated",
             "value": "IssueLight 查询源端主机和服务。"
-          }
-        }
-      }
-    },
-    "IssueLight verwendet die gewählte Sprache unabhängig von macOS.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight يستخدم اللغة المحددة بشكل مستقل عن macOS."
-          }
-        },
-        "bn": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight macOS থেকে স্বাধীনভাবে নির্বাচিত ভাষা ব্যবহার করে।"
-          }
-        },
-        "en": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight uses the chosen language regardless of macOS."
-          }
-        },
-        "es": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight utiliza el idioma seleccionado independientemente de macOS."
-          }
-        },
-        "fr": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight utilise la langue sélectionnée indépendamment de macOS."
-          }
-        },
-        "ha": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight yana amfani da harshen da aka zaɓa ba tare da la’akari da macOS ba."
-          }
-        },
-        "hi": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight, macOS से स्वतंत्र रूप से चयनित भाषा का उपयोग करता है।"
-          }
-        },
-        "id": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight menggunakan bahasa yang dipilih secara terpisah dari macOS."
-          }
-        },
-        "ja": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight は、macOS とは独立して、選択された言語を使用します。"
-          }
-        },
-        "mr": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight निवडलेली भाषा macOS ची परवाह न करता वापरते."
-          }
-        },
-        "pcm": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight dey use di language wey you choose, no matter wetin macOS use."
-          }
-        },
-        "pt": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight utiliza o idioma selecionado independentemente de macOS."
-          }
-        },
-        "ru": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight использует выбранный язык независимо от macOS."
-          }
-        },
-        "sv": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight använder det valda språket oberoende av macOS."
-          }
-        },
-        "sw": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight inatumia lugha iliyochaguliwa bila kujali macOS."
-          }
-        },
-        "te": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight macOSను బట్టి కాకుండా ఎంచుకున్న భాషను ఉపయోగిస్తుంది."
-          }
-        },
-        "tr": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight, seçilen dili macOS'dan bağımsız olarak kullanır."
-          }
-        },
-        "ur": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight منتخب زبان کو macOS سے آزادانہ طور پر استعمال کرتا ہے۔"
-          }
-        },
-        "vi": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight sử dụng ngôn ngữ đã chọn bất kể macOS."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": { "state": "translated",
-            "value": "IssueLight 独立于 macOS 使用所选语言。"
           }
         }
       }

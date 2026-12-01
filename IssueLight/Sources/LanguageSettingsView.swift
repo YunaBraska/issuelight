@@ -6,14 +6,14 @@ import SwiftUI
 struct IssueLightSettingsView: View {
     enum Tab: Hashable {
         case sources
-        case notifications
-        case language
+        case general
         case about
     }
 
     @ObservedObject var model: IssueLightModel
     @ObservedObject var languageSettings: AppLanguageSettings
     @ObservedObject var notificationCoordinator: IssueNotificationCoordinator
+    @ObservedObject private var notificationPolicies: IssueNotificationPolicyStore
     let updateController: AppUpdateController
     @Environment(\.locale) private var locale
     @State private var selection: Tab
@@ -29,12 +29,20 @@ struct IssueLightSettingsView: View {
         self.languageSettings = languageSettings
         self.notificationCoordinator = notificationCoordinator
         self.updateController = updateController
+        _notificationPolicies = ObservedObject(wrappedValue: notificationCoordinator.policyStore)
         _selection = State(initialValue: initialSelection)
     }
 
     var body: some View {
         TabView(selection: $selection) {
-            SourceSetupView(model: model)
+            SourceSetupView(model: model) { sourceID in
+                Binding(
+                    get: { notificationPolicies.policy(for: sourceID) },
+                    set: { policy in
+                        Task { await notificationCoordinator.setPolicy(policy, for: sourceID) }
+                    }
+                )
+            }
                 .tabItem {
                     Label {
                         Text(verbatim: AppLocalization.string("Quellen", locale: locale))
@@ -44,28 +52,25 @@ struct IssueLightSettingsView: View {
                 }
                 .tag(Tab.sources)
 
-            NotificationSettingsView(
-                model: model,
-                coordinator: notificationCoordinator
+            GeneralSettingsView(
+                languageSettings: languageSettings,
+                authorization: notificationCoordinator.authorization,
+                requestAuthorization: {
+                    Task { await notificationCoordinator.requestAuthorization() }
+                }
             )
+                .task { await notificationCoordinator.refreshAuthorizationStatus() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    Task { await notificationCoordinator.refreshAuthorizationStatus() }
+                }
                 .tabItem {
                     Label {
-                        Text(verbatim: AppLocalization.string("Benachrichtigungen", locale: locale))
+                        Text(verbatim: AppLocalization.string("Allgemein", locale: locale))
                     } icon: {
-                        Image(systemName: "bell")
+                        Image(systemName: "gearshape")
                     }
                 }
-                .tag(Tab.notifications)
-
-            LanguageSettingsView(languageSettings: languageSettings)
-                .tabItem {
-                    Label {
-                        Text(verbatim: AppLocalization.string("Sprache", locale: locale))
-                    } icon: {
-                        Image(systemName: "globe")
-                    }
-                }
-                .tag(Tab.language)
+                .tag(Tab.general)
 
             AboutSettingsView(updateController: updateController)
                 .tabItem {
@@ -137,45 +142,9 @@ final class SettingsWindowConfigurationView: NSView {
 
 }
 
-@MainActor
-struct NotificationSettingsView: View {
-    @ObservedObject var model: IssueLightModel
-    @ObservedObject var coordinator: IssueNotificationCoordinator
-    @ObservedObject private var policyStore: IssueNotificationPolicyStore
-    @Environment(\.locale) private var locale
-
-    init(model: IssueLightModel, coordinator: IssueNotificationCoordinator) {
-        self.model = model
-        self.coordinator = coordinator
-        _policyStore = ObservedObject(wrappedValue: coordinator.policyStore)
-    }
-
-    var body: some View {
-        NotificationSettingsContent(
-            sources: model.sources,
-            authorization: coordinator.authorization,
-            policy: policyStore.policy,
-            setPolicy: { policy, sourceID in
-                Task { await coordinator.setPolicy(policy, for: sourceID) }
-            },
-            requestAuthorization: {
-                Task { await coordinator.requestAuthorization() }
-            }
-        )
-        .task {
-            await coordinator.refreshAuthorizationStatus()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await coordinator.refreshAuthorizationStatus() }
-        }
-    }
-}
-
-struct NotificationSettingsContent: View {
-    let sources: [MonitoringSource]
+struct GeneralSettingsView: View {
+    @ObservedObject var languageSettings: AppLanguageSettings
     let authorization: IssueNotificationAuthorization
-    let policy: (UUID) -> IssueNotificationPolicy
-    let setPolicy: (IssueNotificationPolicy, UUID) -> Void
     let requestAuthorization: () -> Void
     @Environment(\.locale) private var locale
 
@@ -219,77 +188,6 @@ struct NotificationSettingsContent: View {
             }
 
             Section {
-                if sources.isEmpty {
-                    ContentUnavailableView {
-                        Label {
-                            Text(verbatim: AppLocalization.string("Keine Quellen", locale: locale))
-                        } icon: {
-                            Image(systemName: "server.rack")
-                        }
-                    } description: {
-                        Text(
-                            verbatim: AppLocalization.string(
-                                "Füge zuerst eine Monitoring-Quelle hinzu.",
-                                locale: locale
-                            )
-                        )
-                    }
-                } else {
-                    ForEach(sources) { source in
-                        LabeledContent {
-                            Picker("", selection: Binding(
-                                get: { policy(source.id) },
-                                set: { setPolicy($0, source.id) }
-                            )) {
-                                ForEach(IssueNotificationPolicy.allCases, id: \.self) { value in
-                                    Text(verbatim: value.displayName(locale: locale)).tag(value)
-                                }
-                            }
-                            .labelsHidden()
-                            .frame(width: 220)
-                            .accessibilityLabel(
-                                Text(
-                                    verbatim: AppLocalization.string(
-                                        "Benachrichtigungen für \(source.name)",
-                                        locale: locale
-                                    )
-                                )
-                            )
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: source.name)
-                                if !source.isEnabled {
-                                    Text(verbatim: AppLocalization.string("Pausiert", locale: locale))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                }
-            } header: {
-                Text(verbatim: AppLocalization.string("Quellen", locale: locale))
-            } footer: {
-                Text(
-                    verbatim: AppLocalization.string(
-                        "Nur neue oder verschärfte Probleme werden gemeldet. Mitteilungen verbergen Monitoring-Details.",
-                        locale: locale
-                    )
-                )
-            }
-        }
-        .formStyle(.grouped)
-        .accessibilityIdentifier("notification-settings")
-    }
-}
-
-struct LanguageSettingsView: View {
-    @ObservedObject var languageSettings: AppLanguageSettings
-    @Environment(\.locale) private var locale
-
-    var body: some View {
-        Form {
-            Section {
                 Picker(
                     AppLocalization.string("App-Sprache", locale: locale),
                     selection: $languageSettings.selection
@@ -302,31 +200,10 @@ struct LanguageSettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("app-language-picker")
-
-                Group {
-                    if languageSettings.selection == .system {
-                        Text(
-                            verbatim: AppLocalization.string(
-                                "IssueLight folgt der App-Sprache aus den macOS-Systemeinstellungen.",
-                                locale: locale
-                            )
-                        )
-                    } else {
-                        Text(
-                            verbatim: AppLocalization.string(
-                                "IssueLight verwendet die gewählte Sprache unabhängig von macOS.",
-                                locale: locale
-                            )
-                        )
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            } header: {
-                Text(verbatim: AppLocalization.string("Sprache", locale: locale))
             }
         }
         .formStyle(.grouped)
+        .accessibilityIdentifier("general-settings")
     }
 }
 

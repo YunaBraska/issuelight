@@ -26,7 +26,7 @@ final class SourceSecurityInteractionTests: XCTestCase {
         await model.testConnection()
 
         XCTAssertTrue(model.canReviewBlockedServerCertificate)
-        let view = SourceSetupView(model: model)
+        let view = SourceSetupView(model: model) { _ in .constant(.disabled) }
             .frame(width: 900, height: 720)
             .environment(\.locale, Locale(identifier: "de_DE"))
             .environment(\.colorScheme, .light)

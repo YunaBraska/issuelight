@@ -466,11 +466,9 @@ final class StatusMenuInteractionTests: XCTestCase {
         var permissionRequests = 0
         let authorizationViews = [IssueNotificationAuthorization.notDetermined, .authorized, .denied]
         for (index, authorization) in authorizationViews.enumerated() {
-            let view = NotificationSettingsContent(
-                sources: [],
+            let view = GeneralSettingsView(
+                languageSettings: AppLanguageSettings(selection: .system),
                 authorization: authorization,
-                policy: { _ in .disabled },
-                setPolicy: { _, _ in },
                 requestAuthorization: { permissionRequests += 1 }
             )
             .environment(\.locale, Locale(identifier: "en"))
@@ -482,6 +480,52 @@ final class StatusMenuInteractionTests: XCTestCase {
                 try NativeViewRenderer.pngData(for: view, size: size)
                     .write(to: URL(fileURLWithPath: directory).appendingPathComponent("Notifications-\(index).png"))
             }
+        }
+    }
+
+    func testSourceSettingsShowOnlyTheSelectedSourcesNotificationPolicy() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("IssueLightSourcePolicy-\(UUID())", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = SourceStore(fileURL: directory.appendingPathComponent("sources.json"))
+        let sources = ["Production", "Lab"].map { name in
+            MonitoringSource(
+                name: name,
+                providerID: Icinga2Provider.id,
+                endpoint: URL(string: "https://\(name.lowercased()).example.test:5665")!,
+                authentication: .basic(username: "monitoring")
+            )
+        }
+        try await store.save(sources)
+        let model = IssueLightModel(
+            sourceStore: store,
+            providerRegistry: .builtIn(),
+            passwordVault: KeychainPasswordVault(),
+            identityCatalog: KeychainIdentityCatalog(),
+            certificateCatalog: KeychainServerCertificateCatalog(
+                ownershipScope: "berlin.yuna.issuelight.source-policy-tests"
+            ),
+            startsAutomatically: false
+        )
+        await model.load()
+        var renderedSourceIDs = Set<UUID>()
+        let view = SourceSetupView(model: model) { id in
+            renderedSourceIDs.insert(id)
+            return .constant(id == sources[0].id ? .criticalOnly : .disabled)
+        }
+        .environment(\.locale, Locale(identifier: "en"))
+        .environment(\.colorScheme, .light)
+        let size = CGSize(width: 920, height: 610)
+        for source in sources {
+            await model.selectSource(id: source.id)
+            renderedSourceIDs.removeAll()
+            XCTAssertTrue(NativeViewRenderer.exerciseWindow(for: view, size: size))
+            XCTAssertEqual(renderedSourceIDs, [source.id])
+        }
+        if let directory = ProcessInfo.processInfo.environment["ISSUELIGHT_NOTIFICATION_SCREENSHOT_DIR"] {
+            await model.selectSource(id: sources[0].id)
+            try NativeViewRenderer.pngData(for: view, size: size)
+                .write(to: URL(fileURLWithPath: directory).appendingPathComponent("Source-Policy.png"))
         }
     }
 

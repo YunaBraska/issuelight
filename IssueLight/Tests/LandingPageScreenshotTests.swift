@@ -324,7 +324,7 @@ final class LandingPageScreenshotTests: XCTestCase {
         model.username = username
         model.authenticationChoice = authentication
         model.serverTrustChoice = .system
-        return SourceSetupView(model: model)
+        return SourceSetupView(model: model) { _ in .constant(.disabled) }
             .environment(\.locale, Locale(identifier: "en_US"))
             .environment(\.colorScheme, .light)
     }
@@ -673,43 +673,20 @@ final class LandingPageScreenshotTests: XCTestCase {
             languageSettings: settings,
             notificationCoordinator: screenshotNotificationCoordinator(locale: settings.locale),
             updateController: AppUpdateController(),
-            initialSelection: .language
+            initialSelection: .general
         )
             .appLanguageEnvironment(settings)
             .environment(\.colorScheme, .light)
     }
 
     private var notificationSettingsView: some View {
-        let productionID = UUID(uuidString: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")!
-        let homelabID = UUID(uuidString: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")!
-        let sources = [
-            MonitoringSource(
-                id: productionID,
-                name: "Production",
-                providerID: Icinga2Provider.id,
-                endpoint: URL(string: "https://icinga.example:5665")!,
-                authentication: .basic(username: "monitoring")
-            ),
-            MonitoringSource(
-                id: homelabID,
-                name: "Homelab",
-                providerID: ThrukProvider.id,
-                endpoint: URL(string: "https://monitoring.example/thruk/r/v1")!,
-                isEnabled: false,
-                authentication: .apiKey(username: "")
-            ),
-        ]
-        return NotificationSettingsContent(
-            sources: sources,
+        GeneralSettingsView(
+            languageSettings: AppLanguageSettings(selection: .system),
             authorization: .authorized,
-            policy: { sourceID in
-                sourceID == productionID ? .criticalOnly : .allAttentionStates
-            },
-            setPolicy: { _, _ in },
             requestAuthorization: {}
         )
         .frame(width: 728, height: 528)
-        .environment(\.locale, Locale(identifier: "de"))
+        .environment(\.locale, Locale(identifier: "en_US"))
         .environment(\.colorScheme, .light)
     }
 
@@ -751,7 +728,7 @@ final class LandingPageScreenshotTests: XCTestCase {
         return SourceSetupView(
             model: model,
             initiallyShowsSSHOverrides: expandsSSH
-        )
+        ) { _ in .constant(.disabled) }
         .environment(\.locale, Locale(identifier: "de_DE"))
         .environment(\.colorScheme, .light)
     }
