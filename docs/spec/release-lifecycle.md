@@ -15,6 +15,9 @@ tunnels and remote-client launchers. The sandboxed App Store edition uses
 Apple's update channel and deliberately excludes Sparkle and external-tool
 features.
 
+Automatic publishing currently covers direct downloads only. Snapshot and
+release workflows do not upload to TestFlight or App Store Connect.
+
 ## Requirements
 
 - `REL-001` The application bundle MUST contain its own recognizable app icon,
