@@ -169,7 +169,7 @@ final class ProviderAccessResolverTests: XCTestCase {
             providerID: Icinga2Provider.id,
             endpoint: URL(string: "https://invalid-ca-reference.example.test:5665")!,
             authentication: .basic(username: "operator"),
-            serverTrust: .customCertificate(certificateID: "not base64")
+            serverTrust: .customCertificate(certificateID: "not a fingerprint")
         )
         let resolver = ProviderAccessResolver(
             passwordVault: passwordVault(),
@@ -258,7 +258,7 @@ final class ProviderAccessResolverTests: XCTestCase {
             endpoint: URL(string: "https://missing-ca.example.test:5665")!,
             authentication: .basic(username: "operator"),
             serverTrust: .customCertificate(
-                certificateID: Data("missing-certificate".utf8).base64EncodedString()
+                certificateID: Array(repeating: "AB", count: 32).joined(separator: ":")
             )
         )
         let resolver = ProviderAccessResolver(
@@ -305,8 +305,8 @@ final class ProviderAccessResolverTests: XCTestCase {
         XCTAssertNil(access.trustedServerCertificate)
     }
 
-    private func passwordVault() -> KeychainPasswordVault {
-        KeychainPasswordVault(keychainContext: testKeychain.context)
+    private func passwordVault() -> KeychainVault {
+        KeychainVault(keychainContext: testKeychain.context)
     }
 
     private func identityCatalog() -> KeychainIdentityCatalog {
@@ -314,9 +314,9 @@ final class ProviderAccessResolverTests: XCTestCase {
     }
 
     private func certificateCatalog() -> KeychainServerCertificateCatalog {
-        KeychainServerCertificateCatalog(
-            ownershipScope: "berlin.yuna.issuelight.provider-tests.\(UUID().uuidString)",
-            accessContext: testKeychain.context
-        )
+        KeychainServerCertificateCatalog(vault: KeychainVault(
+            bundleIdentifier: "berlin.yuna.issuelight.provider-tests.\(UUID().uuidString)",
+            keychainContext: testKeychain.context
+        ))
     }
 }

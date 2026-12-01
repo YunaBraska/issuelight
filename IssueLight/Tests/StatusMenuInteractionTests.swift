@@ -500,11 +500,11 @@ final class StatusMenuInteractionTests: XCTestCase {
         let model = IssueLightModel(
             sourceStore: store,
             providerRegistry: .builtIn(),
-            passwordVault: KeychainPasswordVault(),
+            passwordVault: KeychainVault(),
             identityCatalog: KeychainIdentityCatalog(),
-            certificateCatalog: KeychainServerCertificateCatalog(
-                ownershipScope: "berlin.yuna.issuelight.source-policy-tests"
-            ),
+            certificateCatalog: KeychainServerCertificateCatalog(vault: KeychainVault(
+                bundleIdentifier: "berlin.yuna.issuelight.source-policy-tests"
+            )),
             startsAutomatically: false
         )
         await model.load()

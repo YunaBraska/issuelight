@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import Security
 
@@ -17,42 +16,18 @@ public struct ServerCertificateDescriptor: Equatable, Identifiable, Sendable {
 public enum KeychainServerCertificateCatalogError: Error, Equatable {
     case certificateFileTooLarge
     case invalidCertificate
-    case invalidPersistentReference
-    case malformedKeychainResult
+    case invalidCertificateID
     case multipleCertificatesNotSupported
-    case unexpectedStatus(OSStatus)
 }
 
-public actor KeychainServerCertificateCatalog {
-    private static let anyManagedLabelPrefix = "IssueLight CA ["
-    private let managedLabelPrefix: String
-    private let accessContext: KeychainAccessContext?
+public struct KeychainServerCertificateCatalog: Sendable {
+    private let vault: KeychainVault
 
-    /// Creates a certificate catalog with cleanup ownership isolated to one app profile.
-    ///
-    /// Use a stable bundle or profile identifier. Catalogs with different scopes cannot
-    /// delete each other's imported certificates.
-    ///
-    /// - Parameter ownershipScope: Stable identifier for the source store using this catalog.
-    public init(ownershipScope: String = "berlin.yuna.issuelight") {
-        let scopeFingerprint = SHA256.hash(data: Data(ownershipScope.utf8))
-            .prefix(16)
-            .map { String(format: "%02x", $0) }
-            .joined()
-        managedLabelPrefix = "IssueLight CA [\(scopeFingerprint)] — "
-        accessContext = nil
+    public init(vault: KeychainVault) {
+        self.vault = vault
     }
 
-    init(ownershipScope: String, accessContext: KeychainAccessContext) {
-        let scopeFingerprint = SHA256.hash(data: Data(ownershipScope.utf8))
-            .prefix(16)
-            .map { String(format: "%02x", $0) }
-            .joined()
-        managedLabelPrefix = "IssueLight CA [\(scopeFingerprint)] — "
-        self.accessContext = accessContext
-    }
-
-    public func importCertificate(at fileURL: URL) throws -> ServerCertificateDescriptor {
+    public func importCertificate(at fileURL: URL) async throws -> ServerCertificateDescriptor {
         let certificate: SecCertificate
         do {
             certificate = try ServerCertificateFingerprint.certificate(at: fileURL)
@@ -63,259 +38,49 @@ public actor KeychainServerCertificateCatalog {
         } catch {
             throw KeychainServerCertificateCatalogError.invalidCertificate
         }
-        let certificateData = SecCertificateCopyData(certificate) as Data
 
-        let ownershipFingerprint = SHA256.hash(data: certificateData)
-            .map { String(format: "%02x", $0) }
-            .joined()
-        let certificateName = SecCertificateCopySubjectSummary(certificate) as String? ?? "Unnamed CA"
-        let addQuery: [String: Any] = [
-            kSecClass as String: kSecClassCertificate,
-            kSecValueRef as String: certificate,
-        ]
-        let addStatus = SecItemAdd(
-            (accessContext?.adding(addQuery) ?? addQuery) as CFDictionary,
-            nil
-        )
-        let wasAdded: Bool
-        switch addStatus {
-        case errSecSuccess:
-            wasAdded = true
-        case errSecDuplicateItem:
-            wasAdded = false
-        default:
-            throw KeychainServerCertificateCatalogError.unexpectedStatus(addStatus)
-        }
-
-        let reference: Data
-        do {
-            reference = try persistentReference(for: certificate)
-        } catch {
-            if wasAdded {
-                _ = SecItemDelete(
-                    (accessContext?.matching(addQuery) ?? addQuery) as CFDictionary
-                )
-            }
-            throw error
-        }
-        let ownershipQuery: [String: Any] = [
-            kSecClass as String: kSecClassCertificate,
-            kSecValuePersistentRef as String: reference,
-        ]
-        let expectedLabel = managedLabelPrefix + certificateName + " — " + ownershipFingerprint
-        if wasAdded {
-            let ownershipAttributes: [String: Any] = [
-                kSecAttrLabel as String: expectedLabel,
-            ]
-            let updateStatus = SecItemUpdate(
-                (accessContext?.matching(ownershipQuery) ?? ownershipQuery) as CFDictionary,
-                ownershipAttributes as CFDictionary
-            )
-            guard updateStatus == errSecSuccess else {
-                try? deleteCertificate(id: reference.base64EncodedString())
-                throw KeychainServerCertificateCatalogError.unexpectedStatus(updateStatus)
-            }
-        } else {
-            var existingResult: CFTypeRef?
-            var existingQuery = ownershipQuery
-            existingQuery[kSecReturnAttributes as String] = true
-            existingQuery[kSecMatchLimit as String] = kSecMatchLimitOne
-            let existingStatus = SecItemCopyMatching(
-                (accessContext?.matching(existingQuery) ?? existingQuery) as CFDictionary,
-                &existingResult
-            )
-            guard existingStatus == errSecSuccess else {
-                throw KeychainServerCertificateCatalogError.unexpectedStatus(existingStatus)
-            }
-            guard let existingAttributes = existingResult as? [String: Any] else {
-                throw KeychainServerCertificateCatalogError.malformedKeychainResult
-            }
-            if let existingLabel = existingAttributes[kSecAttrLabel as String] as? String,
-               existingLabel.hasPrefix(Self.anyManagedLabelPrefix),
-               existingLabel != expectedLabel {
-                let sharedAttributes: [String: Any] = [
-                    kSecAttrLabel as String: "IssueLight Shared CA — \(certificateName) — \(ownershipFingerprint)",
-                ]
-                let updateStatus = SecItemUpdate(
-                    (accessContext?.matching(ownershipQuery) ?? ownershipQuery) as CFDictionary,
-                    sharedAttributes as CFDictionary
-                )
-                guard updateStatus == errSecSuccess else {
-                    throw KeychainServerCertificateCatalogError.unexpectedStatus(updateStatus)
-                }
-            }
-        }
-        return Self.descriptor(certificate: certificate, reference: reference)
+        let descriptor = Self.descriptor(for: certificate)
+        try await vault.storeServerCertificate(SecCertificateCopyData(certificate) as Data, id: descriptor.id)
+        return descriptor
     }
 
-    public func certificate(id: String) throws -> SecCertificate? {
-        guard let reference = Data(base64Encoded: id) else {
-            throw KeychainServerCertificateCatalogError.invalidPersistentReference
+    public func certificate(id: String) async throws -> SecCertificate? {
+        guard ServerCertificateFingerprint.normalizedSHA256(id) == id else {
+            throw KeychainServerCertificateCatalogError.invalidCertificateID
         }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassCertificate,
-            kSecValuePersistentRef as String: reference,
-            kSecReturnRef as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(
-            (accessContext?.matching(query) ?? query) as CFDictionary,
-            &result
-        )
-        if status == errSecItemNotFound {
+        guard let data = try await vault.serverCertificate(id: id) else {
             return nil
         }
-        guard status == errSecSuccess else {
-            throw KeychainServerCertificateCatalogError.unexpectedStatus(status)
+        guard let certificate = SecCertificateCreateWithData(nil, data as CFData),
+              ServerCertificateFingerprint.sha256(of: certificate) == id else {
+            throw KeychainServerCertificateCatalogError.invalidCertificate
         }
-        guard let result, CFGetTypeID(result) == SecCertificateGetTypeID() else {
-            throw KeychainServerCertificateCatalogError.malformedKeychainResult
-        }
-        return unsafeBitCast(result, to: SecCertificate.self)
+        return certificate
     }
 
-    public func descriptor(id: String) throws -> ServerCertificateDescriptor? {
-        guard let certificate = try certificate(id: id),
-              let reference = Data(base64Encoded: id) else {
-            return nil
-        }
-        return Self.descriptor(certificate: certificate, reference: reference)
+    public func descriptor(id: String) async throws -> ServerCertificateDescriptor? {
+        try await certificate(id: id).map(Self.descriptor)
     }
 
-    public func deleteCertificate(id: String) throws {
-        guard let reference = Data(base64Encoded: id) else {
-            throw KeychainServerCertificateCatalogError.invalidPersistentReference
+    public func deleteCertificate(id: String) async throws {
+        guard ServerCertificateFingerprint.normalizedSHA256(id) == id else {
+            throw KeychainServerCertificateCatalogError.invalidCertificateID
         }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassCertificate,
-            kSecValuePersistentRef as String: reference,
-        ]
-        let status = SecItemDelete(
-            (accessContext?.matching(query) ?? query) as CFDictionary
-        )
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw KeychainServerCertificateCatalogError.unexpectedStatus(status)
-        }
+        try await vault.deleteServerCertificate(id: id)
     }
 
-    /// Deletes certificates created and marked by IssueLight when no source references them.
-    ///
-    /// Certificates that existed before import or have lost the IssueLight ownership marker
-    /// remain untouched.
-    ///
-    /// - Parameter referencedCertificateIDs: Persistent Keychain references retained by sources.
-    /// - Returns: Persistent references deleted during this cleanup pass.
     public func deleteUnreferencedManagedCertificates(
         referencedCertificateIDs: Set<String>
-    ) throws -> Set<String> {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassCertificate,
-            kSecReturnAttributes as String: true,
-            kSecReturnPersistentRef as String: true,
-            kSecMatchLimit as String: kSecMatchLimitAll,
-        ]
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(
-            (accessContext?.matching(query) ?? query) as CFDictionary,
-            &result
-        )
-        if status == errSecItemNotFound {
-            return []
-        }
-        guard status == errSecSuccess else {
-            throw KeychainServerCertificateCatalogError.unexpectedStatus(status)
-        }
-        guard let items = result as? [[String: Any]] else {
-            throw KeychainServerCertificateCatalogError.malformedKeychainResult
-        }
-        let managedReferences = items.compactMap { item -> Data? in
-            guard let label = item[kSecAttrLabel as String] as? String,
-                  label.hasPrefix(managedLabelPrefix),
-                  let reference = item[kSecValuePersistentRef as String] as? Data else {
-                return nil
-            }
-            return reference
-        }
-        var deletedIDs = Set<String>()
-        for reference in managedReferences {
-            let id = reference.base64EncodedString()
-            guard !referencedCertificateIDs.contains(id) else { continue }
-            let deleteQuery: [String: Any] = [
-                kSecClass as String: kSecClassCertificate,
-                kSecValuePersistentRef as String: reference,
-            ]
-            let deleteStatus = SecItemDelete(
-                (accessContext?.matching(deleteQuery) ?? deleteQuery) as CFDictionary
-            )
-            if deleteStatus == errSecSuccess {
-                deletedIDs.insert(id)
-            } else if deleteStatus != errSecItemNotFound {
-                throw KeychainServerCertificateCatalogError.unexpectedStatus(deleteStatus)
-            }
-        }
-        return deletedIDs
+    ) async throws -> Set<String> {
+        try await vault.retainServerCertificates(referencedCertificateIDs)
     }
 
-    private func persistentReference(for certificate: SecCertificate) throws -> Data {
-        if let accessContext {
-            let scopedQuery: [String: Any] = [
-                kSecClass as String: kSecClassCertificate,
-                kSecReturnRef as String: true,
-                kSecReturnPersistentRef as String: true,
-                kSecMatchLimit as String: kSecMatchLimitAll,
-            ]
-            var scopedResult: CFTypeRef?
-            let scopedStatus = SecItemCopyMatching(
-                accessContext.matching(scopedQuery) as CFDictionary,
-                &scopedResult
-            )
-            guard scopedStatus == errSecSuccess, let items = scopedResult as? [[String: Any]] else {
-                throw KeychainServerCertificateCatalogError.unexpectedStatus(scopedStatus)
-            }
-            let certificateData = SecCertificateCopyData(certificate) as Data
-            if let reference = items.first(where: { item in
-                guard let candidate = item[kSecValueRef as String],
-                      CFGetTypeID(candidate as CFTypeRef) == SecCertificateGetTypeID() else {
-                    return false
-                }
-                let candidateCertificate = unsafeBitCast(candidate as CFTypeRef, to: SecCertificate.self)
-                return SecCertificateCopyData(candidateCertificate) as Data == certificateData
-            })?[kSecValuePersistentRef as String] as? Data {
-                return reference
-            }
-            throw KeychainServerCertificateCatalogError.malformedKeychainResult
-        }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassCertificate,
-            kSecValueRef as String: certificate,
-            kSecReturnPersistentRef as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(
-            (accessContext?.matching(query) ?? query) as CFDictionary,
-            &result
-        )
-        guard status == errSecSuccess else {
-            throw KeychainServerCertificateCatalogError.unexpectedStatus(status)
-        }
-        guard let reference = result as? Data else {
-            throw KeychainServerCertificateCatalogError.malformedKeychainResult
-        }
-        return reference
-    }
-
-    private static func descriptor(
-        certificate: SecCertificate,
-        reference: Data
-    ) -> ServerCertificateDescriptor {
+    private static func descriptor(for certificate: SecCertificate) -> ServerCertificateDescriptor {
+        let fingerprint = ServerCertificateFingerprint.sha256(of: certificate)
         return ServerCertificateDescriptor(
-            id: reference.base64EncodedString(),
+            id: fingerprint,
             displayName: SecCertificateCopySubjectSummary(certificate) as String? ?? "Unnamed CA",
-            sha256Fingerprint: ServerCertificateFingerprint.sha256(of: certificate)
+            sha256Fingerprint: fingerprint
         )
     }
 }

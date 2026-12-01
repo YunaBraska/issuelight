@@ -152,7 +152,7 @@ private enum DebugReviewCredentialSeeder {
             defer { semaphore.signal() }
             do {
                 let scope = try BasicCredentialScope(source: source)
-                try await KeychainPasswordVault().store(password, for: scope)
+                try await KeychainVault().store(password, for: scope)
                 status = 0
             } catch {
                 fputs("IssueLight review credential could not be stored.\n", stderr)

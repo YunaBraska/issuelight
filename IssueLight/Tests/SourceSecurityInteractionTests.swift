@@ -9,11 +9,11 @@ final class SourceSecurityInteractionTests: XCTestCase {
         let model = IssueLightModel(
             sourceStore: nil,
             providerRegistry: try ProviderRegistry([provider]),
-            passwordVault: KeychainPasswordVault(),
+            passwordVault: KeychainVault(),
             identityCatalog: KeychainIdentityCatalog(),
-            certificateCatalog: KeychainServerCertificateCatalog(
-                ownershipScope: "berlin.yuna.issuelight.blocked-tls-tests"
-            ),
+            certificateCatalog: KeychainServerCertificateCatalog(vault: KeychainVault(
+                bundleIdentifier: "berlin.yuna.issuelight.blocked-tls-tests"
+            )),
             startsAutomatically: false,
             localizationLocale: Locale(identifier: "de_DE")
         )

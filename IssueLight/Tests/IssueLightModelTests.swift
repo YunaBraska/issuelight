@@ -411,7 +411,7 @@ final class IssueLightModelTests: XCTestCase {
         let model = IssueLightModel(
             sourceStore: nil,
             providerRegistry: .builtIn(),
-            passwordVault: KeychainPasswordVault(keychainContext: testKeychain.context),
+            passwordVault: KeychainVault(keychainContext: testKeychain.context),
             identityCatalog: KeychainIdentityCatalog(accessContext: testKeychain.context),
             certificateCatalog: certificateCatalog(),
             startsAutomatically: false
@@ -431,30 +431,30 @@ final class IssueLightModelTests: XCTestCase {
         XCTAssertEqual(model.selectedProviderID, NagiosCoreProvider.id)
     }
 
-    func testSavingSourceStoresCredentialThroughProductionLoginKeychain() async throws {
+    func testSavingSourceStoresCredentialAndAReopenedVaultCanReadIt() async throws {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("IssueLightProductionKeychainModelTests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("IssueLightVaultModelTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock {
             try? FileManager.default.removeItem(at: directory)
         }
         let store = SourceStore(fileURL: directory.appendingPathComponent("sources.json"))
-        let vault = KeychainPasswordVault()
+        let vault = KeychainVault(keychainContext: testKeychain.context)
         let model = IssueLightModel(
             sourceStore: store,
             providerRegistry: .builtIn(),
             passwordVault: vault,
             identityCatalog: KeychainIdentityCatalog(accessContext: testKeychain.context),
-            certificateCatalog: certificateCatalog(),
+            certificateCatalog: KeychainServerCertificateCatalog(vault: vault),
             startsAutomatically: false,
             localizationLocale: Locale(identifier: "de")
         )
 
         model.beginAddingSource()
-        model.name = "Production Keychain Regression"
+        model.name = "Keychain Regression"
         model.endpoint = "https://keychain-regression-\(UUID().uuidString).invalid:5665"
         model.username = "operator"
-        model.credentialSecret = "test-only-production-password"
+        model.credentialSecret = "test-only-password"
         model.isSourceEnabled = false
 
         await model.save()
@@ -462,11 +462,9 @@ final class IssueLightModelTests: XCTestCase {
         let storedSources = try await store.load()
         let source = try XCTUnwrap(storedSources.first)
         let scope = try BasicCredentialScope(source: source)
-        addTeardownBlock {
-            try? await vault.deletePassword(for: scope)
-        }
-        let storedPassword = try await vault.password(for: scope)
-        XCTAssertEqual(storedPassword, "test-only-production-password")
+        let reopenedVault = KeychainVault(keychainContext: testKeychain.context)
+        let storedPassword = try await reopenedVault.password(for: scope)
+        XCTAssertEqual(storedPassword, "test-only-password")
         XCTAssertTrue(model.hasStoredCredentialSecret)
         XCTAssertEqual(
             model.activity,
@@ -880,7 +878,7 @@ final class IssueLightModelTests: XCTestCase {
             .appendingPathComponent("IssueLightThrukModelTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let store = SourceStore(fileURL: directory.appendingPathComponent("sources.json"))
-        let vault = KeychainPasswordVault(keychainContext: testKeychain.context)
+        let vault = KeychainVault(keychainContext: testKeychain.context)
         let model = IssueLightModel(
             sourceStore: store,
             providerRegistry: .builtIn(),
@@ -937,7 +935,7 @@ final class IssueLightModelTests: XCTestCase {
         let model = IssueLightModel(
             sourceStore: nil,
             providerRegistry: .builtIn(),
-            passwordVault: KeychainPasswordVault(keychainContext: testKeychain.context),
+            passwordVault: KeychainVault(keychainContext: testKeychain.context),
             identityCatalog: KeychainIdentityCatalog(accessContext: testKeychain.context),
             certificateCatalog: certificateCatalog(),
             startsAutomatically: false,
@@ -997,7 +995,7 @@ final class IssueLightModelTests: XCTestCase {
         let model = IssueLightModel(
             sourceStore: nil,
             providerRegistry: .builtIn(),
-            passwordVault: KeychainPasswordVault(keychainContext: testKeychain.context),
+            passwordVault: KeychainVault(keychainContext: testKeychain.context),
             identityCatalog: KeychainIdentityCatalog(accessContext: testKeychain.context),
             certificateCatalog: certificateCatalog(),
             startsAutomatically: false
@@ -1017,7 +1015,7 @@ final class IssueLightModelTests: XCTestCase {
         let model = IssueLightModel(
             sourceStore: nil,
             providerRegistry: registry,
-            passwordVault: KeychainPasswordVault(keychainContext: testKeychain.context),
+            passwordVault: KeychainVault(keychainContext: testKeychain.context),
             identityCatalog: KeychainIdentityCatalog(accessContext: testKeychain.context),
             certificateCatalog: certificateCatalog(),
             startsAutomatically: false,
@@ -1173,7 +1171,8 @@ final class IssueLightModelTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("IssueLightLiveModelTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let certificateCatalog = self.certificateCatalog(scope: "live")
+        let vault = KeychainVault(keychainContext: testKeychain.context)
+        let certificateCatalog = KeychainServerCertificateCatalog(vault: vault)
         let certificate = try await certificateCatalog.importCertificate(
             at: URL(fileURLWithPath: certificatePath)
         )
@@ -1187,7 +1186,6 @@ final class IssueLightModelTests: XCTestCase {
             )
         }
         let store = SourceStore(fileURL: directory.appendingPathComponent("sources.json"))
-        let vault = KeychainPasswordVault(keychainContext: testKeychain.context)
         let scopes = try sources.map(BasicCredentialScope.init(source:))
         addTeardownBlock {
             for scope in scopes {
@@ -1254,7 +1252,7 @@ final class IssueLightModelTests: XCTestCase {
         }
         let store = SourceStore(fileURL: directory.appendingPathComponent("sources.json"))
         _ = try await store.save(sources)
-        let vault = KeychainPasswordVault(keychainContext: testKeychain.context)
+        let vault = KeychainVault(keychainContext: testKeychain.context)
         let scopes = try sources.map(BasicCredentialScope.init(source:))
         for (index, scope) in scopes.enumerated() {
             try await vault.store("test-only-password-\(index + 1)", for: scope)
@@ -1298,10 +1296,10 @@ final class IssueLightModelTests: XCTestCase {
     }
 
     private func certificateCatalog(scope: String = UUID().uuidString) -> KeychainServerCertificateCatalog {
-        KeychainServerCertificateCatalog(
-            ownershipScope: "berlin.yuna.issuelight.model-tests.\(scope)",
-            accessContext: testKeychain.context
-        )
+        KeychainServerCertificateCatalog(vault: KeychainVault(
+            bundleIdentifier: "berlin.yuna.issuelight.model-tests.\(scope)",
+            keychainContext: testKeychain.context
+        ))
     }
 
     private func snapshot(
@@ -1359,7 +1357,7 @@ private struct ModelHarness {
     let model: IssueLightModel
     let sources: [MonitoringSource]
     let store: SourceStore
-    let vault: KeychainPasswordVault
+    let vault: KeychainVault
     let scopes: [BasicCredentialScope]
 }
 

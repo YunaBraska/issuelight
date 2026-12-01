@@ -310,11 +310,11 @@ final class LandingPageScreenshotTests: XCTestCase {
         let model = IssueLightModel(
             sourceStore: nil,
             providerRegistry: .builtIn(),
-            passwordVault: KeychainPasswordVault(),
+            passwordVault: KeychainVault(),
             identityCatalog: KeychainIdentityCatalog(),
-            certificateCatalog: KeychainServerCertificateCatalog(
-                ownershipScope: "berlin.yuna.issuelight.screenshot-tests"
-            ),
+            certificateCatalog: KeychainServerCertificateCatalog(vault: KeychainVault(
+                bundleIdentifier: "berlin.yuna.issuelight.screenshot-tests"
+            )),
             startsAutomatically: false
         )
         model.beginAddingSource()
@@ -779,11 +779,11 @@ final class LandingPageScreenshotTests: XCTestCase {
         IssueLightModel(
             sourceStore: nil,
             providerRegistry: .builtIn(),
-            passwordVault: KeychainPasswordVault(),
+            passwordVault: KeychainVault(),
             identityCatalog: KeychainIdentityCatalog(),
-            certificateCatalog: KeychainServerCertificateCatalog(
-                ownershipScope: "berlin.yuna.issuelight.screenshot-tests"
-            ),
+            certificateCatalog: KeychainServerCertificateCatalog(vault: KeychainVault(
+                bundleIdentifier: "berlin.yuna.issuelight.screenshot-tests"
+            )),
             startsAutomatically: false
         )
     }

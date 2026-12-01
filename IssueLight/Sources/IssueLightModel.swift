@@ -205,7 +205,7 @@ final class IssueLightModel: ObservableObject {
     private var sourceID = UUID()
     private let sourceStore: SourceStore?
     private let providerRegistry: ProviderRegistry
-    private let passwordVault: KeychainPasswordVault
+    private let passwordVault: KeychainVault
     private let identityCatalog: KeychainIdentityCatalog
     private let certificateCatalog: KeychainServerCertificateCatalog
     private let accessResolver: ProviderAccessResolver
@@ -638,13 +638,13 @@ final class IssueLightModel: ObservableObject {
         let bundleIdentifier = Bundle.main.bundleIdentifier ?? "berlin.yuna.issuelight"
         let fileURL = try? SourceStore.defaultFileURL(bundleIdentifier: bundleIdentifier)
         let store = fileURL.map(SourceStore.init(fileURL:))
-        let certificateCatalog = KeychainServerCertificateCatalog(ownershipScope: bundleIdentifier)
+        let vault = KeychainVault(bundleIdentifier: bundleIdentifier)
         self.init(
             sourceStore: store,
             providerRegistry: .builtIn(),
-            passwordVault: KeychainPasswordVault(),
+            passwordVault: vault,
             identityCatalog: KeychainIdentityCatalog(),
-            certificateCatalog: certificateCatalog,
+            certificateCatalog: KeychainServerCertificateCatalog(vault: vault),
             connectionCoordinator: connectionCoordinator,
             startsAutomatically: true,
             localizationLocale: localizationLocale
@@ -657,7 +657,7 @@ final class IssueLightModel: ObservableObject {
     init(
         sourceStore: SourceStore?,
         providerRegistry: ProviderRegistry,
-        passwordVault: KeychainPasswordVault,
+        passwordVault: KeychainVault,
         identityCatalog: KeychainIdentityCatalog,
         certificateCatalog: KeychainServerCertificateCatalog,
         connectionCoordinator: AutomaticConnectionCoordinator? = nil,
@@ -774,7 +774,7 @@ final class IssueLightModel: ObservableObject {
             let hasCredential = try await containsStoredCredential(for: source)
             guard selectedSourceID == source.id else { return }
             hasStoredCredentialSecret = hasCredential
-        } catch KeychainPasswordVaultError.interactionNotAllowed {
+        } catch KeychainVaultError.interactionNotAllowed {
             guard selectedSourceID == source.id else { return }
             hasStoredCredentialSecret = false
             activity = .failure(
