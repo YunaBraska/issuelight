@@ -184,7 +184,7 @@ struct SourceSetupView: View {
                     )
                         .textContentType(.URL)
                     if let source = model.selectedSource {
-                        Button(localized("Filter konfigurieren …")) {
+                        Button(localized("Probleme ausblenden")) {
                             filterSource = source
                         }
                         .accessibilityIdentifier("source-filter-settings")
@@ -812,7 +812,7 @@ struct SourceIssueFilterEditor: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: localized("Filter")).font(.headline)
+                    Text(verbatim: localized("Probleme ausblenden")).font(.headline)
                     Text(source.name).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -831,8 +831,6 @@ struct SourceIssueFilterEditor: View {
                         conditions(localized("Services"), isHost: false, selection: $draft.serviceConditions)
                     }
                     Toggle(localized("Services bei Host-Wartung"), isOn: $draft.hideServicesOfHostsInDowntime)
-                } header: {
-                    Text(verbatim: localized("Probleme ausblenden"))
                 }
                 .toggleStyle(.checkbox)
 
@@ -846,8 +844,6 @@ struct SourceIssueFilterEditor: View {
                         Label(localized("Regel hinzufügen"), systemImage: "plus")
                     }
                     .accessibilityIdentifier("add-source-filter-rule")
-                } header: {
-                    Text(verbatim: localized("Ausschlussregeln"))
                 }
             }
             .formStyle(.grouped)
@@ -887,7 +883,7 @@ struct SourceIssueFilterEditor: View {
             .disabled(isSaving)
             .padding()
         }
-        .frame(width: 620, height: 590)
+        .frame(width: 620, height: 540)
         .background(Color(nsColor: .windowBackgroundColor))
         .interactiveDismissDisabled(isSaving)
     }

@@ -250,7 +250,7 @@ struct StatusMenuContent: View {
                     ProgressView()
                         .controlSize(.small)
                 }
-                if hasPanelRows || filters.isActive {
+                if hasPanelRows || filters.isActive || sourceExcludedCount > 0 {
                     filterButton
                 }
                 Button(action: openSettings) {
@@ -287,35 +287,24 @@ struct StatusMenuContent: View {
                 Divider()
             }
 
-            if sourceExcludedCount > 0 {
-                HStack {
-                    Text(
-                        verbatim: filters.includesSourceExclusions
-                            ? AppLocalization.string("Quellenfilter ausgesetzt", locale: locale)
-                            : AppLocalization.string("Ausgeblendet: \(sourceExcludedCount)", locale: locale)
-                    )
-                    .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(
-                        filters.includesSourceExclusions
-                            ? AppLocalization.string("Filter anwenden", locale: locale)
-                            : AppLocalization.string("Alle anzeigen", locale: locale)
-                    ) {
-                        filters.includesSourceExclusions.toggle()
-                    }
-                    .buttonStyle(.link)
-                    .accessibilityIdentifier("toggle-source-exclusions")
-                }
-                .font(.caption)
-                .padding(.horizontal, 12)
-                .frame(height: ceil(27 * panelTextScale))
+            if isShowingFilters {
+                PanelFilterControls(
+                    filters: filters,
+                    hostOptions: hostOptions,
+                    sourceNames: sourceNames,
+                    hasPendingIssues: actionableIssues.contains { $0.severity == .pending }
+                        || coveredIssues.contains { $0.severity == .pending },
+                    sourceExcludedCount: sourceExcludedCount
+                )
+                .fixedSize(horizontal: false, vertical: true)
                 Divider()
             }
 
             issuePanel
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity)
+                .frame(height: issuePanelHeight)
         }
-        .frame(width: 720, height: panelHeight)
+        .frame(width: 720)
         .background(Color(nsColor: .windowBackgroundColor))
         .overlay(alignment: .bottomLeading) {
             if let visibleHoverDetail {
@@ -343,31 +332,23 @@ struct StatusMenuContent: View {
         }
     }
 
-    private var panelHeight: CGFloat {
+    private var issuePanelHeight: CGFloat {
         if !hasConfiguredSource || !hasEnabledSource {
-            return 220
+            return 171
         }
         if !hasActiveSnapshot && sourceFailures.isEmpty {
-            return 220
+            return 171
         }
         if !hasPanelRows {
-            return 200
+            return 151
         }
         let visibleRowCount = filteredSourceFailures.count
             + filteredActionableIssues.count
             + filteredCoveredIssues.count
         if visibleRowCount == 0 {
-            return 200
+            return 151
         }
-        let actionErrorHeight: CGFloat = actionError == nil ? 0 : ceil(44 * panelTextScale)
-        let sourceFilterHeight: CGFloat = sourceExcludedCount == 0 ? 0 : ceil(28 * panelTextScale)
-        return min(
-            520,
-            ceil(49 * panelTextScale)
-                + CGFloat(visibleRowCount) * issueRowHeight
-                + actionErrorHeight
-                + sourceFilterHeight
-        )
+        return min(isShowingFilters ? 210 : 471, CGFloat(visibleRowCount) * issueRowHeight)
     }
 
     private var hasPanelRows: Bool {
@@ -433,7 +414,8 @@ struct StatusMenuContent: View {
         Button {
             isShowingFilters.toggle()
         } label: {
-            Image(systemName: filters.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            Image(systemName: isShowingFilters || filters.isActive || sourceExcludedCount > 0
+                ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                 .frame(width: 28, height: 28)
                 .pointerHoverFeedback()
                 .contentShape(Rectangle())
@@ -441,18 +423,8 @@ struct StatusMenuContent: View {
         .buttonStyle(.borderless)
         .help(AppLocalization.string("Filter", locale: locale))
         .accessibilityLabel(AppLocalization.string("Filter", locale: locale))
+        .accessibilityAddTraits(isShowingFilters ? .isSelected : [])
         .accessibilityIdentifier("issue-filter")
-        .popover(isPresented: $isShowingFilters, arrowEdge: .top) {
-            PanelFilterPopover(
-                filters: filters,
-                hostOptions: hostOptions,
-                sourceNames: sourceNames,
-                hasPendingIssues: actionableIssues.contains { $0.severity == .pending }
-                    || coveredIssues.contains { $0.severity == .pending }
-            )
-            .environment(\.locale, locale)
-            .opaqueInteractiveSurface()
-        }
     }
 
     private var hostOptions: [PanelHostSelection] {
@@ -521,8 +493,7 @@ struct StatusMenuContent: View {
         } else if hasActiveSnapshot {
             ContentUnavailableView(
                 AppLocalization.string("Alles ruhig", locale: locale),
-                systemImage: "checkmark.circle",
-                description: Text(verbatim: AppLocalization.string("Keine Hosts oder Services benötigen Aufmerksamkeit.", locale: locale))
+                systemImage: "checkmark.circle"
             )
         } else if case .failed(let message) = refreshState {
             ContentUnavailableView(
@@ -565,20 +536,22 @@ struct StatusMenuContent: View {
 
 }
 
-struct PanelFilterPopover: View {
+struct PanelFilterControls: View {
     @ObservedObject var filters: PanelFilterSettings
     let hostOptions: [PanelHostSelection]
     let sourceNames: [UUID: String]
     var hasPendingIssues = false
+    var sourceExcludedCount = 0
     @Environment(\.locale) private var locale
     @State private var hostSearch = ""
+    @State private var showsHosts = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(verbatim: AppLocalization.string("Filter", locale: locale))
-                    .font(.headline)
-                Spacer()
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                sourcePicker
+                severityPicker
+                coveragePicker
                 if filters.isActive {
                     Button(AppLocalization.string("Filter zurücksetzen", locale: locale)) {
                         filters.reset()
@@ -587,37 +560,42 @@ struct PanelFilterPopover: View {
                 }
             }
 
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-                GridRow {
-                    Text(verbatim: AppLocalization.string("Instanz", locale: locale))
-                        .foregroundStyle(.secondary)
-                    sourcePicker
+            if sourceExcludedCount > 0 {
+                Toggle(isOn: $filters.includesSourceExclusions) {
+                    HStack(spacing: 4) {
+                        Text(verbatim: AppLocalization.string("Ausgeblendete Probleme anzeigen", locale: locale))
+                        Text(verbatim: "(\(sourceExcludedCount))").foregroundStyle(.secondary)
+                    }
                 }
-                GridRow {
-                    Text(verbatim: AppLocalization.string("Status", locale: locale))
-                        .foregroundStyle(.secondary)
-                    severityPicker
-                }
-                GridRow {
-                    Text(verbatim: AppLocalization.string("Sichtbarkeit", locale: locale))
-                        .foregroundStyle(.secondary)
-                    coveragePicker
-                }
+                .toggleStyle(.checkbox)
+                .accessibilityIdentifier("toggle-source-exclusions")
             }
 
-            Divider()
-
-            HStack {
-                Text(verbatim: AppLocalization.string("Hosts ausblenden", locale: locale))
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                if !filters.excludedHosts.isEmpty {
-                    Text(verbatim: "\(filters.excludedHosts.count)")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+            if !hostOptions.isEmpty {
+                DisclosureGroup(isExpanded: $showsHosts) {
+                    hostPicker
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(verbatim: AppLocalization.string("Hosts ausblenden", locale: locale))
+                            .font(.subheadline.weight(.medium))
+                        if !filters.excludedHosts.isEmpty {
+                            Text(verbatim: "(\(filters.excludedHosts.count))")
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
+                .accessibilityIdentifier("host-filter-disclosure")
             }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .onAppear { showsHosts = !filters.excludedHosts.isEmpty }
+        .accessibilityIdentifier("filter-controls")
+    }
 
+    private var hostPicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
             TextField(
                 AppLocalization.string("Hosts durchsuchen", locale: locale),
                 text: $hostSearch
@@ -630,7 +608,8 @@ struct PanelFilterPopover: View {
                     AppLocalization.string("Keine Treffer", locale: locale),
                     systemImage: "magnifyingglass"
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity)
+                .frame(height: 126)
             } else {
                 List(filteredHostOptions) { selection in
                     Toggle(
@@ -653,25 +632,15 @@ struct PanelFilterPopover: View {
                     .toggleStyle(.checkbox)
                 }
                 .listStyle(.bordered(alternatesRowBackgrounds: true))
+                .frame(height: 126)
                 .accessibilityIdentifier("host-filter-list")
             }
-
-            if !filters.excludedHosts.isEmpty {
-                Button(AppLocalization.string("Alle Hosts anzeigen", locale: locale)) {
-                    filters.showAllHosts()
-                }
-                .buttonStyle(.bordered)
-                .pointerHoverFeedback(cornerRadius: 7)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
         }
-        .padding(16)
-        .frame(width: 380, height: 480)
-        .accessibilityIdentifier("filter-popover")
+        .padding(.top, 5)
     }
 
     private var sourcePicker: some View {
-        Picker("", selection: $filters.sourceID) {
+        Picker(AppLocalization.string("Instanz", locale: locale), selection: $filters.sourceID) {
             Text(verbatim: AppLocalization.string("Alle Instanzen", locale: locale)).tag("")
             ForEach(
                 sourceNames.sorted(by: {
@@ -687,7 +656,7 @@ struct PanelFilterPopover: View {
     }
 
     private var severityPicker: some View {
-        Picker("", selection: $filters.severity) {
+        Picker(AppLocalization.string("Status", locale: locale), selection: $filters.severity) {
             Text(verbatim: AppLocalization.string("Alle Zustände", locale: locale)).tag(PanelSeverityFilter.all)
             Text(verbatim: AppLocalization.string("Kritisch", locale: locale)).tag(PanelSeverityFilter.critical)
             Text(verbatim: AppLocalization.string("Warnung", locale: locale)).tag(PanelSeverityFilter.warning)
@@ -702,7 +671,7 @@ struct PanelFilterPopover: View {
     }
 
     private var coveragePicker: some View {
-        Picker("", selection: $filters.coverage) {
+        Picker(AppLocalization.string("Sichtbarkeit", locale: locale), selection: $filters.coverage) {
             Text(verbatim: AppLocalization.string("Alle Probleme", locale: locale)).tag(PanelCoverageFilter.all)
             Text(verbatim: AppLocalization.string("Benötigt Aufmerksamkeit", locale: locale)).tag(PanelCoverageFilter.attention)
             Text(verbatim: AppLocalization.string("Quittiert oder in Wartungszeit", locale: locale)).tag(PanelCoverageFilter.covered)
@@ -867,7 +836,7 @@ private struct StatusPanelIssueEntry: View {
                     action: requestAcknowledgement
                 )
                 quickAction(
-                    AppLocalization.string("Wartungszeit", locale: locale),
+                    AppLocalization.string("Wartungszeit planen", locale: locale),
                     systemImage: "calendar.badge.clock",
                     enabled: actions.contains(.scheduleDowntime) && !issue.isInDowntime,
                     action: requestDowntime

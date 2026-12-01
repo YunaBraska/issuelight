@@ -175,7 +175,7 @@ final class StatusMenuInteractionTests: XCTestCase {
         }
         .environment(\.locale, Locale(identifier: "de"))
         .environment(\.colorScheme, .light)
-        let size = CGSize(width: 620, height: 590)
+        let size = CGSize(width: 620, height: 540)
         XCTAssertTrue(NativeViewRenderer.exerciseWindow(for: view, size: size))
         let screenshot = try NativeViewRenderer.pngData(for: view, size: size)
         XCTAssertGreaterThan(screenshot.count, 10_000)
@@ -184,8 +184,8 @@ final class StatusMenuInteractionTests: XCTestCase {
         }
         NativeViewRenderer.click(
             [
-                CGPoint(x: 38, y: 436), CGPoint(x: 338, y: 390), CGPoint(x: 38, y: 305),
-                CGPoint(x: 387, y: 556), CGPoint(x: 573, y: 125), CGPoint(x: 565, y: 28),
+                CGPoint(x: 38, y: 410), CGPoint(x: 338, y: 364), CGPoint(x: 38, y: 279),
+                CGPoint(x: 387, y: 506), CGPoint(x: 573, y: 147), CGPoint(x: 565, y: 28),
             ],
             in: view,
             size: size
@@ -266,6 +266,50 @@ final class StatusMenuInteractionTests: XCTestCase {
         )
 
         XCTAssertTrue(openedSettings)
+    }
+
+    func testPanelFilterCanShowProblemsWhenSourceRulesHideEveryRow() {
+        let sourceID = UUID()
+        let suiteName = "StatusMenuInteractionTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let filters = PanelFilterSettings(defaults: defaults)
+        let view = StatusMenuContent(
+            hasConfiguredSource: true,
+            hasEnabledSource: true,
+            hasActiveSnapshot: true,
+            actionableIssues: [],
+            coveredIssues: [],
+            sourceNames: [sourceID: "Production"],
+            sourceFailures: [],
+            filters: filters,
+            refreshState: .current,
+            actionError: nil,
+            supportedActions: { _ in [] },
+            activeActionIssueIDs: [],
+            openSettings: {},
+            quitApplication: {},
+            openIssue: { _ in },
+            openSSH: { _ in },
+            openRDP: { _ in },
+            hasSSH: { _ in false },
+            hasRDP: { _ in false },
+            performRecheck: { _ in },
+            requestAcknowledgement: { _ in },
+            requestDowntime: { _ in },
+            dismissActionError: {},
+            sourceExcludedCount: 6
+        )
+        .environment(\.locale, Locale(identifier: "de"))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+        NativeViewRenderer.click(
+            [CGPoint(x: 620, y: 276), CGPoint(x: 20, y: 199)],
+            in: view,
+            size: CGSize(width: 720, height: 300)
+        )
+
+        XCTAssertTrue(filters.includesSourceExclusions)
     }
 
     func testQuitButtonRespondsToPointerClick() {

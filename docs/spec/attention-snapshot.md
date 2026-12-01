@@ -88,8 +88,8 @@ provider confirms the command.
 - `MENU-013` Source exclusions MUST apply to the panel and menu-bar counts
   from the same snapshot. Pending first checks are opt-in, counted as `P`,
   and never trigger notifications. A source outage remains visible. The
-  panel MUST disclose excluded issues and allow temporarily including them
-  in the panel and counters.
+  panel MUST disclose excluded issues in its inline filter controls and allow
+  temporarily including them in the panel and counters.
 
 ### Notifications
 

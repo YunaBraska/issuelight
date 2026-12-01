@@ -81,7 +81,7 @@ final class StatusMenuPerformanceTests: XCTestCase {
         }
     }
 
-    func testHostExclusionPopoverRendersTwoHundredHostsWithinFiveSeconds() {
+    func testInlineHostFilterRendersTwoHundredHostsWithinFiveSeconds() {
         let sourceID = UUID(uuidString: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")!
         let hostOptions = (0..<200).map { index in
             PanelHostSelection(
@@ -95,10 +95,11 @@ final class StatusMenuPerformanceTests: XCTestCase {
         let filters = PanelFilterSettings(defaults: defaults)
         filters.setHost(hostOptions[0], excluded: true)
         filters.setHost(hostOptions[163], excluded: true)
-        let view = PanelFilterPopover(
+        let view = PanelFilterControls(
             filters: filters,
             hostOptions: hostOptions,
-            sourceNames: [sourceID: "Production"]
+            sourceNames: [sourceID: "Production"],
+            sourceExcludedCount: 6
         )
         .environment(\.locale, Locale(identifier: "de_DE"))
         .environment(\.colorScheme, .light)
@@ -106,7 +107,7 @@ final class StatusMenuPerformanceTests: XCTestCase {
         let startedAt = ContinuousClock.now
         let renderedExpectedSize = NativeViewRenderer.exerciseWindow(
             for: view,
-            size: CGSize(width: 380, height: 480)
+            size: CGSize(width: 720, height: 264)
         )
         let elapsed = ContinuousClock.now - startedAt
 
@@ -118,7 +119,7 @@ final class StatusMenuPerformanceTests: XCTestCase {
         ] {
             let pngData = try? NativeViewRenderer.pngData(
                 for: view,
-                size: CGSize(width: 380, height: 480)
+                size: CGSize(width: 720, height: 264)
             )
             XCTAssertNotNil(pngData)
             try? pngData?.write(to: URL(fileURLWithPath: outputPath), options: .atomic)

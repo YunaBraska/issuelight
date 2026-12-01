@@ -98,7 +98,7 @@ final class PanelFilterSettings: ObservableObject {
     }
 
     var isActive: Bool {
-        !sourceID.isEmpty || severity != .all || coverage != .all || !excludedHosts.isEmpty
+        !sourceID.isEmpty || severity != .all || coverage != .all || !excludedHosts.isEmpty || includesSourceExclusions
     }
 
     func includes(_ issue: MonitoringIssue, isCovered: Bool) -> Bool {
@@ -137,10 +137,6 @@ final class PanelFilterSettings: ObservableObject {
         }
     }
 
-    func showAllHosts() {
-        excludedHosts = []
-    }
-
     func reconcile(sourceIDs: Set<UUID>, isAuthoritative: Bool = true) {
         guard isAuthoritative else { return }
         let storedSourceIDs = Set(sourceIDs.map { $0.uuidString.lowercased() })
@@ -154,6 +150,7 @@ final class PanelFilterSettings: ObservableObject {
     }
 
     func reset() {
+        includesSourceExclusions = false
         sourceID = ""
         severity = .all
         coverage = .all
