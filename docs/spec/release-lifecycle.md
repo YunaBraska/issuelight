@@ -15,8 +15,10 @@ tunnels and remote-client launchers. The sandboxed App Store edition uses
 Apple's update channel and deliberately excludes Sparkle and external-tool
 features.
 
-Automatic publishing currently covers direct downloads only. Snapshot and
-release workflows do not upload to TestFlight or App Store Connect.
+Successful snapshots on `main` upload a macOS build to App Store Connect for
+internal TestFlight testing. CI does not submit builds for App Review or add
+them to external testing. Stable releases continue to publish direct downloads
+only.
 
 ## Requirements
 
