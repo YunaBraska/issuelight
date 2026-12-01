@@ -97,7 +97,8 @@ provider confirms the command.
   macOS for notification access only after a person enables a source policy.
 - `NOTIFY-002` The first successful snapshot in an app session MUST establish
   a baseline without notifying. A later newly actionable issue or severity
-  escalation MAY notify according to that source's selected policy.
+  escalation MAY notify according to that source's selected policy. The summary
+  counts changed issues and opens the highest-priority one.
 - `NOTIFY-003` IssueLight MUST use one stable notification identifier per
   source, MUST NOT repeat unchanged issues, and MUST remove the delivered
   source summary after full recovery, source removal, source disablement, or

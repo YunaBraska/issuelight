@@ -162,7 +162,10 @@ struct SourceSetupView: View {
             Form {
                 Section {
                     Toggle(localized("Quelle aktiv"), isOn: $model.isSourceEnabled)
-                    Picker(localized("Typ"), selection: $model.selectedProviderID) {
+                    Picker(localized("Typ"), selection: Binding(
+                        get: { model.selectedProviderID },
+                        set: model.selectProvider
+                    )) {
                         ForEach(model.providers, id: \.id) { provider in
                             Text(provider.displayName).tag(provider.id)
                         }
@@ -965,9 +968,9 @@ struct SourceIssueFilterEditor: View {
         switch condition {
         case .downtime: localized("Wartungszeit")
         case .acknowledged: localized("Quittiert")
-        case .flapping: localized("Flapping")
+        case .flapping: "Flapping"
         case .notificationsDisabled: localized("Benachrichtigungen deaktiviert")
-        case .softState: localized("Vorläufiger Zustand")
+        case .softState: "Soft State"
         }
     }
 

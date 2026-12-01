@@ -145,9 +145,9 @@ struct IssueNotificationPlanner {
             return IssueNotificationPlan(summary: nil, removesDeliveredSummary: removesSummary)
         }
 
-        let hasNewOrEscalatedIssue = eligibleSeverities.contains { issueID, severity in
-            guard let previousSeverity = state.eligibleSeverities[issueID] else { return true }
-            return severity > previousSeverity
+        let changedIssues = eligibleIssues.filter { issue in
+            guard let previousSeverity = state.eligibleSeverities[issue.id] else { return true }
+            return issue.severity > previousSeverity
         }
         state.eligibleSeverities = eligibleSeverities
         if eligibleIssues.isEmpty {
@@ -157,9 +157,7 @@ struct IssueNotificationPlanner {
             return IssueNotificationPlan(summary: nil, removesDeliveredSummary: removesSummary)
         }
 
-        guard hasNewOrEscalatedIssue,
-              let navigationIssue = eligibleIssues.sorted(by: Self.issueOrder).first,
-              let highestSeverity = eligibleIssues.map(\.severity).max() else {
+        guard let navigationIssue = changedIssues.min(by: Self.issueOrder) else {
             states[sourceID] = state
             return IssueNotificationPlan(summary: nil, removesDeliveredSummary: false)
         }
@@ -169,8 +167,8 @@ struct IssueNotificationPlanner {
         return IssueNotificationPlan(
             summary: IssueNotificationSummary(
                 identifier: identifier,
-                issueCount: eligibleIssues.count,
-                highestSeverity: highestSeverity,
+                issueCount: changedIssues.count,
+                highestSeverity: navigationIssue.severity,
                 issueForNavigation: navigationIssue
             ),
             removesDeliveredSummary: false

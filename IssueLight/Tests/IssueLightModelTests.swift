@@ -398,6 +398,30 @@ final class IssueLightModelTests: XCTestCase {
         XCTAssertEqual(harness.model.draftSourceName, "Production EU")
     }
 
+    func testNewSourceSuggestsProviderFromLinkAndKeepsManualTypeSelection() {
+        let model = IssueLightModel(
+            sourceStore: nil,
+            providerRegistry: .builtIn(),
+            passwordVault: KeychainPasswordVault(keychainContext: testKeychain.context),
+            identityCatalog: KeychainIdentityCatalog(accessContext: testKeychain.context),
+            certificateCatalog: certificateCatalog(),
+            startsAutomatically: false
+        )
+
+        model.beginAddingSource()
+        model.endpoint = "https://monitor.example.test/site/check_mk/api/v1"
+        XCTAssertEqual(model.selectedProviderID, CheckmkProvider.id)
+        XCTAssertEqual(model.authenticationChoice, .apiKey)
+
+        model.selectProvider(ThrukProvider.id)
+        model.endpoint = "https://monitor.example.test/icingaweb2/icingadb"
+        XCTAssertEqual(model.selectedProviderID, ThrukProvider.id)
+
+        model.beginAddingSource()
+        model.endpoint = "https://monitor.example.test/nagios/cgi-bin/statusjson.cgi"
+        XCTAssertEqual(model.selectedProviderID, NagiosCoreProvider.id)
+    }
+
     func testSavingSourceStoresCredentialThroughProductionLoginKeychain() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("IssueLightProductionKeychainModelTests-\(UUID().uuidString)", isDirectory: true)
@@ -567,7 +591,7 @@ final class IssueLightModelTests: XCTestCase {
         )
         XCTAssertEqual(
             harness.model.webTarget(for: issue)?.url.absoluteString,
-            "http://icinga-web.internal/icingaweb2/monitoring/service/show?host=db-01&service=Disk"
+            "http://icinga-web.internal/icingaweb2/icingadb/service?host.name=db-01&name=Disk"
         )
         XCTAssertEqual(harness.model.sshURL(for: issue)?.absoluteString, "ssh://deploy@db-01:22")
         XCTAssertEqual(

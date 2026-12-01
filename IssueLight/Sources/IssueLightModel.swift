@@ -127,6 +127,10 @@ final class IssueLightModel: ObservableObject {
     @Published var endpoint = "" {
         didSet {
             guard endpoint != oldValue else { return }
+            if isCreatingSource, allowsProviderSuggestion, credentialSecret.isEmpty,
+               let suggestedProvider = providerRegistry.suggestedProvider(for: endpoint) {
+                selectedProviderID = suggestedProvider
+            }
             if !isEndpointUsingTLS {
                 serverTrustChoice = .system
                 selectedServerCertificate = nil
@@ -157,6 +161,12 @@ final class IssueLightModel: ObservableObject {
             guard selectedProviderID != oldValue else { return }
             synchronizeProviderCapabilities()
         }
+    }
+    private var allowsProviderSuggestion = true
+
+    func selectProvider(_ provider: ProviderID) {
+        allowsProviderSuggestion = false
+        selectedProviderID = provider
     }
     @Published var authenticationChoice = AuthenticationChoice.basic
     @Published var username = ""
@@ -817,6 +827,7 @@ final class IssueLightModel: ObservableObject {
         selectedServerCertificate = nil
         pinnedServerCertificateSHA256 = ""
         resetNavigationForm()
+        allowsProviderSuggestion = true
         activity = .idle
     }
 
@@ -870,12 +881,12 @@ final class IssueLightModel: ObservableObject {
                     if candidateIndex < candidates.index(before: candidates.endIndex) {
                         continue
                     }
-                    await testWebConnection(for: source, provider: provider)
+                    let testedSource = await testWebConnection(for: source, provider: provider)
                     guard connectionTestID == testedSourceID else { return }
                     connectionTestID = nil
                     isTestingConnection = false
                     connectionStatuses[testedSourceID]?.api = .failed(detail)
-                    connectionStatusSources[testedSourceID] = source
+                    connectionStatusSources[testedSourceID] = testedSource
                     activity = .failure(detail)
                     return
                 }
@@ -901,12 +912,12 @@ final class IssueLightModel: ObservableObject {
                         outcome: detail
                     )
                 )
-                await testWebConnection(for: source, provider: provider)
+                let testedSource = await testWebConnection(for: source, provider: provider)
                 guard connectionTestID == testedSourceID else { return }
                 connectionTestID = nil
                 isTestingConnection = false
                 connectionStatuses[testedSourceID]?.api = .failed(detail)
-                connectionStatusSources[testedSourceID] = source
+                connectionStatusSources[testedSourceID] = testedSource
                 activity = .failure(detail)
                 return
             }
@@ -939,6 +950,7 @@ final class IssueLightModel: ObservableObject {
             if result == .connected {
                 let certificate = selectedServerCertificate
                 endpoint = source.endpoint.absoluteString
+                webURL = source.web?.editableBaseURL ?? ""
                 name = source.name
                 selectedServerCertificate = certificate
                 switch source.serverTrust {
@@ -953,9 +965,9 @@ final class IssueLightModel: ObservableObject {
                     serverTrustChoice = .disabled
                 }
                 updateAPIConnectionStatus(for: testedSourceID, result: result, path: path)
-                await testWebConnection(for: source, provider: provider)
+                let testedSource = await testWebConnection(for: source, provider: provider)
                 guard connectionTestID == testedSourceID else { return }
-                connectionStatusSources[testedSourceID] = source
+                connectionStatusSources[testedSourceID] = testedSource
                 connectionTestID = nil
                 isTestingConnection = false
                 activity = message(for: result)
@@ -973,9 +985,9 @@ final class IssueLightModel: ObservableObject {
             return
         }
         updateAPIConnectionStatus(for: testedSourceID, result: finalResult, path: finalPath)
-        await testWebConnection(for: finalSource, provider: provider)
+        let testedSource = await testWebConnection(for: finalSource, provider: provider)
         guard connectionTestID == testedSourceID else { return }
-        connectionStatusSources[testedSourceID] = finalSource
+        connectionStatusSources[testedSourceID] = testedSource
         connectionTestID = nil
         isTestingConnection = false
         activity = message(for: finalResult)
@@ -1716,7 +1728,11 @@ final class IssueLightModel: ObservableObject {
         let value = urlInputWithoutEmbeddedCredentials(
             webURL.trimmingCharacters(in: .whitespacesAndNewlines)
         )
-        guard !value.isEmpty else { return nil }
+        if value.isEmpty {
+            guard let provider = providerRegistry.provider(for: selectedProviderID),
+                  let hint = provider.webBaseHint(from: endpoint) else { return nil }
+            return MonitoringWebConfiguration(baseURL: hint)
+        }
         let url = URL(string: value) ?? MonitoringSource.unresolvedEndpoint
         return MonitoringWebConfiguration(baseURL: url, baseURLInput: value)
     }
@@ -1787,15 +1803,24 @@ final class IssueLightModel: ObservableObject {
     private func testWebConnection(
         for source: MonitoringSource,
         provider: any MonitoringProvider
-    ) async {
-        guard let url = source.web?.baseURL ?? provider.defaultWebBaseURL(for: source) else {
+    ) async -> MonitoringSource {
+        guard var url = source.web?.baseURL ?? provider.defaultWebBaseURL(for: source) else {
             connectionStatuses[source.id]?.web = .failed(
                 localized("Konfiguriere zuerst die Web-URL dieser Quelle.")
             )
-            return
+            return source
         }
         let path = await connectionCoordinator.checkWeb(source: source, url: url)
-        guard connectionTestID == source.id else { return }
+        guard connectionTestID == source.id else { return source }
+        var testedSource = source
+        if case .direct = path,
+           let detectedURL = await provider.detectedWebBaseURL(for: source) {
+            guard connectionTestID == source.id else { return source }
+            url = detectedURL
+            testedSource.web = MonitoringWebConfiguration(baseURL: detectedURL)
+            webURL = detectedURL.absoluteString
+        }
+        guard connectionTestID == source.id else { return source }
         connectionStatuses[source.id]?.web = connectionState(for: path)
         switch path {
         case .direct:
@@ -1819,6 +1844,7 @@ final class IssueLightModel: ObservableObject {
                 )
             )
         }
+        return testedSource
     }
 
     private func updateAPIConnectionStatus(

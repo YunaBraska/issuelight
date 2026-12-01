@@ -5,19 +5,39 @@ import IssueLightCore
 struct StatusMenuLabel: View {
     let counts: MenuBarIssueCounts
     let accessibilityText: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse: MonitoringSeverity?
 
     var body: some View {
-        if counts.compactText.isEmpty {
-            Image("MenuBarLighthouse", bundle: IssueLightResources.bundle)
-                .renderingMode(.template)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 17, height: 17)
-                .accessibilityLabel(accessibilityText)
-        } else {
-            Text(verbatim: counts.compactText)
-                .monospacedDigit()
-                .accessibilityLabel(accessibilityText)
+        Group {
+            if counts.compactText.isEmpty {
+                Image("MenuBarLighthouse", bundle: IssueLightResources.bundle)
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 17, height: 17)
+            } else {
+                Text(verbatim: counts.compactText)
+                    .monospacedDigit()
+                    .background(pulse?.presentationColor.opacity(0.35) ?? .clear, in: Capsule())
+            }
+        }
+        .accessibilityLabel(accessibilityText)
+        .onChange(of: counts) { _, current in
+            pulse = reduceMotion ? nil : current.highestSeverity
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced { pulse = nil }
+        }
+        .task(id: pulse) {
+            guard pulse != nil else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(750))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) { pulse = nil }
         }
     }
 }
@@ -28,6 +48,8 @@ struct MenuBarIssueCounts: Equatable {
     let unknown: Int
     let down: Int
     let pending: Int
+    let highestSeverity: MonitoringSeverity?
+    private let issueSeverities: [String: MonitoringSeverity]
 
     init(issues: [MonitoringIssue], unavailableSourceCount: Int = 0) {
         critical = issues.filter { $0.kind == .service && $0.severity == .critical }.count
@@ -36,6 +58,14 @@ struct MenuBarIssueCounts: Equatable {
             + max(0, unavailableSourceCount)
         down = issues.filter { $0.kind == .host && $0.severity != .pending }.count
         pending = issues.count { $0.severity == .pending }
+        let highest = issues.reduce(unavailableSourceCount > 0 ? .unknown : .pending) {
+            max($0, $1.severity)
+        }
+        highestSeverity = highest == .pending ? nil : highest
+        issueSeverities = Dictionary(
+            issues.lazy.map { ($0.id, $0.severity) },
+            uniquingKeysWith: max
+        )
     }
 
     var attentionCount: Int {
@@ -165,6 +195,11 @@ private struct PendingIssueAction: Identifiable {
 }
 
 struct StatusMenuContent: View {
+    private struct HoverDetail: Equatable {
+        let id: String
+        let text: String
+    }
+
     let hasConfiguredSource: Bool
     let hasEnabledSource: Bool
     let hasActiveSnapshot: Bool
@@ -193,6 +228,8 @@ struct StatusMenuContent: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var searchText = ""
     @State private var isShowingFilters = false
+    @State private var hoveredDetail: HoverDetail?
+    @State private var visibleHoverDetail: HoverDetail?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -280,6 +317,30 @@ struct StatusMenuContent: View {
         }
         .frame(width: 720, height: panelHeight)
         .background(Color(nsColor: .windowBackgroundColor))
+        .overlay(alignment: .bottomLeading) {
+            if let visibleHoverDetail {
+                Text(verbatim: visibleHoverDetail.text)
+                    .font(.callout)
+                    .lineLimit(6)
+                    .padding(9)
+                    .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
+                    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.quaternary))
+                    .padding(8)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .task(id: hoveredDetail) {
+            visibleHoverDetail = nil
+            guard let detail = hoveredDetail else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(200))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, hoveredDetail == detail else { return }
+            visibleHoverDetail = detail
+        }
     }
 
     private var panelHeight: CGFloat {
@@ -490,7 +551,15 @@ struct StatusMenuContent: View {
             performRecheck: { performRecheck(issue) },
             requestAcknowledgement: { requestAcknowledgement(issue) },
             requestDowntime: { requestDowntime(issue) },
-            rowHeight: issueRowHeight
+            rowHeight: issueRowHeight,
+            hoverDetail: { item, text in
+                let id = "\(issue.id):\(item)"
+                if let text {
+                    hoveredDetail = HoverDetail(id: id, text: text)
+                } else if hoveredDetail?.id == id {
+                    hoveredDetail = nil
+                }
+            }
         )
     }
 
@@ -765,6 +834,7 @@ private struct StatusPanelIssueEntry: View {
     let requestAcknowledgement: () -> Void
     let requestDowntime: () -> Void
     let rowHeight: CGFloat
+    let hoverDetail: (String, String?) -> Void
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -772,7 +842,8 @@ private struct StatusPanelIssueEntry: View {
             Button(action: openIssue) {
                 StatusPanelIssueRow(
                     issue: issue,
-                    sourceName: sourceName
+                    sourceName: sourceName,
+                    hoverDetail: { hoverDetail("issue", $0) }
                 )
                 .pointerHoverFeedback(cornerRadius: 0)
             }
@@ -805,10 +876,10 @@ private struct StatusPanelIssueEntry: View {
         }
         .padding(.trailing, 8)
         .frame(height: rowHeight)
-        .background(issue.presentationColor.opacity(issue.requiresAttention ? 0.09 : 0.045))
+        .background(issue.severity.presentationColor.opacity(issue.requiresAttention ? 0.09 : 0.045))
         .overlay(alignment: .leading) {
             Rectangle()
-                .fill(issue.presentationColor)
+                .fill(issue.severity.presentationColor)
                 .frame(width: 3)
         }
         .overlay(alignment: .bottom) { Divider().padding(.leading, 34) }
@@ -836,7 +907,8 @@ private struct StatusPanelIssueEntry: View {
         }
         .buttonStyle(.borderless)
         .disabled(!enabled)
-        .help(title)
+        .onHover { hoverDetail(systemImage, $0 ? title : nil) }
+        .onDisappear { hoverDetail(systemImage, nil) }
         .accessibilityLabel(title)
     }
 }
@@ -960,6 +1032,7 @@ struct IssueActionInputFields: View {
 private struct StatusPanelIssueRow: View {
     let issue: MonitoringIssue
     let sourceName: String
+    let hoverDetail: (String?) -> Void
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -998,7 +1071,8 @@ private struct StatusPanelIssueRow: View {
         }
         .padding(.leading, 10)
         .contentShape(Rectangle())
-        .help(hoverText)
+        .onHover { hoverDetail($0 ? hoverText : nil) }
+        .onDisappear { hoverDetail(nil) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
@@ -1061,13 +1135,19 @@ private struct StatusPanelIssueRow: View {
     }
 
     private var hoverText: String {
-        [sourceName, severityText, title, issue.summary]
+        [sourceName, severityText, checkStateText, title, issue.summary]
+            .compactMap { $0 }
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
     }
 
+    private var checkStateText: String? {
+        guard issue.severity != .pending else { return nil }
+        return issue.activity.isSoftState.map { $0 ? "Soft State" : "Hard State" }
+    }
+
     private var accessibilityText: String {
-        [sourceName, severityText, title, issue.summary, durationText, attemptText, coverageText]
+        [sourceName, severityText, checkStateText, title, issue.summary, durationText, attemptText, coverageText]
             .compactMap { value in
                 guard let value, !value.isEmpty else { return nil }
                 return value
@@ -1076,12 +1156,12 @@ private struct StatusPanelIssueRow: View {
     }
 }
 
-private extension MonitoringIssue {
+private extension MonitoringSeverity {
     var presentationColor: Color {
-        switch severity {
+        switch self {
         case .critical: return .red
         case .unknown: return .purple
-        case .warning: return .orange
+        case .warning: return .yellow
         case .pending: return .secondary
         }
     }

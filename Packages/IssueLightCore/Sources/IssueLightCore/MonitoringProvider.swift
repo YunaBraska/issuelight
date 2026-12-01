@@ -121,6 +121,7 @@ public struct ProviderDescriptor: Equatable, Sendable {
 
 public protocol MonitoringProvider: Sendable {
     var descriptor: ProviderDescriptor { get }
+    func recognizesServerAddress(_ url: URLComponents) -> Bool
     func endpointCandidates(from hint: String) -> [URL]
     func validate(_ source: MonitoringSource) -> [SourceValidationIssue]
     func supportedActions(for source: MonitoringSource) -> Set<MonitoringActionKind>
@@ -139,10 +140,18 @@ public protocol MonitoringProvider: Sendable {
         access: ProviderAccess
     ) async -> MonitoringActionResult
     func defaultWebBaseURL(for source: MonitoringSource) -> URL?
+    func webBaseHint(from input: String) -> URL?
+    func detectedWebBaseURL(for source: MonitoringSource) async -> URL?
     func webURL(for issue: MonitoringIssue, from source: MonitoringSource) -> URL?
 }
 
 public extension MonitoringProvider {
+    func recognizesServerAddress(_ url: URLComponents) -> Bool { false }
+
+    func webBaseHint(from input: String) -> URL? { nil }
+
+    func detectedWebBaseURL(for source: MonitoringSource) async -> URL? { nil }
+
     func endpointCandidates(from hint: String) -> [URL] {
         let value = hint.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, let url = URL(string: value) else { return [] }
@@ -200,6 +209,18 @@ public struct ProviderRegistry: Sendable {
 
     public func provider(for id: ProviderID) -> (any MonitoringProvider)? {
         providers[id]
+    }
+
+    public func suggestedProvider(for input: String) -> ProviderID? {
+        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let address = value.hasPrefix("//") ? "https:\(value)"
+            : value.contains("://") ? value : "https://\(value)"
+        guard let url = URLComponents(string: address),
+              ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+              url.host?.isEmpty == false,
+              url.user == nil, url.password == nil else { return nil }
+        let candidates = providers.values.filter { $0.recognizesServerAddress(url) }
+        return candidates.count == 1 ? candidates.first?.descriptor.id : nil
     }
 
     public var descriptors: [ProviderDescriptor] {

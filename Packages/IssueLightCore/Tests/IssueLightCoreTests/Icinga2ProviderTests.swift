@@ -4,6 +4,18 @@ import XCTest
 @testable import IssueLightCore
 
 final class Icinga2ProviderTests: XCTestCase {
+    func testRecognizesProviderPathsWithoutGuessingFromGenericHostnames() {
+        let registry = ProviderRegistry.builtIn()
+        XCTAssertEqual(registry.suggestedProvider(for: "icinga.example.test:5665"), Icinga2Provider.id)
+        XCTAssertEqual(registry.suggestedProvider(for: "https://example.test/team/icingadb/hosts"), Icinga2Provider.id)
+        XCTAssertEqual(registry.suggestedProvider(for: "example.test/site/check_mk/api/v1"), CheckmkProvider.id)
+        XCTAssertEqual(registry.suggestedProvider(for: "http://example.test/thruk/r/v1"), ThrukProvider.id)
+        XCTAssertEqual(registry.suggestedProvider(for: "example.test/cgi-bin/statusjson.cgi"), NagiosCoreProvider.id)
+        XCTAssertNil(registry.suggestedProvider(for: "example.test/v1"))
+        XCTAssertNil(registry.suggestedProvider(for: "example.test/nagios/thruk"))
+        XCTAssertNil(registry.suggestedProvider(for: "https://user:password@example.test/thruk"))
+    }
+
     private let stubHost = "provider-\(UUID().uuidString.lowercased()).example.test"
 
     func testBuiltInRegistryPublishesIcingaCapabilities() throws {
@@ -244,15 +256,53 @@ final class Icinga2ProviderTests: XCTestCase {
                 for: issue(sourceID: configuredSource.id, kind: .host),
                 from: configuredSource
             )?.absoluteString,
-            "https://monitoring.example.test/icingaweb2/monitoring/host/show?host=edge-1"
+            "https://monitoring.example.test/icingaweb2/icingadb/host?name=edge-1"
         )
         XCTAssertEqual(
             provider.webURL(
                 for: issue(sourceID: configuredSource.id, kind: .service, serviceName: "Disk /"),
                 from: configuredSource
             )?.absoluteString,
-            "https://monitoring.example.test/icingaweb2/monitoring/service/show?host=edge-1&service=Disk%20/"
+            "https://monitoring.example.test/icingaweb2/icingadb/service?host.name=edge-1&name=Disk%20/"
         )
+    }
+
+    func testIcingaBuildsLegacyLinkFromAnExplicitMonitoringModuleURL() {
+        var source = source(endpoint: "https://icinga.example.test:5665")
+        source.web = .init(baseURL: URL(string: "https://web.example.test:8443/team/monitoring/service/show?host=other")!)
+        XCTAssertEqual(
+            Icinga2Provider().webURL(for: issue(sourceID: source.id, kind: .host), from: source)?.absoluteString,
+            "https://web.example.test:8443/team/monitoring/host/show?host=edge-1"
+        )
+    }
+
+    func testPastedIcingaWebLinkKeepsTheWebAuthorityAndModule() {
+        XCTAssertEqual(
+            Icinga2Provider().webBaseHint(from: "http://localhost:8080/team/icingadb/hosts#!/icingadb/host?name=edge"),
+            URL(string: "http://localhost:8080/team/icingadb")
+        )
+        XCTAssertNil(Icinga2Provider().webBaseHint(from: "https://example.test:5665/v1/objects/hosts"))
+    }
+
+    func testIcingaWebDetectionRequiresModernModuleAbsenceAndLegacySuccess() async {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubURLProtocol.self]
+        let provider = Icinga2Provider(configuration: configuration)
+        var source = source(endpoint: "https://\(stubHost):5665")
+        source.web = .init(baseURL: URL(string: "https://\(stubHost)/team")!)
+
+        for (modern, legacy, expectsLegacy) in [(404, 200, true), (404, 302, false), (302, 200, false), (200, 200, false)] {
+            StubURLProtocol.configure(host: stubHost) { request in
+                XCTAssertEqual(request.httpMethod, "HEAD")
+                XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+                XCTAssertNil(request.value(forHTTPHeaderField: "Cookie"))
+                let url = try XCTUnwrap(request.url)
+                let status = url.path.hasSuffix("/icingadb/hosts") ? modern : legacy
+                return (HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!, Data())
+            }
+            let result = await provider.detectedWebBaseURL(for: source)
+            XCTAssertEqual(result, expectsLegacy ? URL(string: "https://\(stubHost)/team/monitoring") : nil)
+        }
     }
 
     func testIcingaBuildsIcingaDBWebHostAndServiceURLsWhenModulePathIsConfigured() throws {

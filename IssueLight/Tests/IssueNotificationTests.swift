@@ -67,6 +67,22 @@ final class IssueNotificationTests: XCTestCase {
         XCTAssertNil(unchanged.summary)
     }
 
+    func testNewWarningCountsAndOpensTheChangedIssueEvenWithExistingCriticalIssue() {
+        var planner = IssueNotificationPlanner()
+        let source = sourceID()
+        let existing = issue(sourceID: source, id: "database", severity: .critical)
+        let newWarning = issue(sourceID: source, id: "disk", severity: .warning)
+        _ = planner.update(sourceID: source, actionableIssues: [existing], policy: .allAttentionStates)
+        let plan = planner.update(
+            sourceID: source,
+            actionableIssues: [existing, newWarning],
+            policy: .allAttentionStates
+        )
+        XCTAssertEqual(plan.summary?.issueCount, 1)
+        XCTAssertEqual(plan.summary?.highestSeverity, .warning)
+        XCTAssertEqual(plan.summary?.issueForNavigation, newWarning)
+    }
+
     func testSeverityEscalationNotifiesOnceWhenIssueWasAlreadyEligible() {
         var planner = IssueNotificationPlanner()
         let source = sourceID()

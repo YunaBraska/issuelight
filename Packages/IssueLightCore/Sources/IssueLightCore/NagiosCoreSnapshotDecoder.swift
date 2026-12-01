@@ -146,7 +146,7 @@ struct NagiosCoreSnapshotDecoder {
             activity: .init(
                 isFlapping: object.isFlapping,
                 notificationsEnabled: object.notificationsEnabled,
-                isSoftState: object.stateType.map { $0 == 0 },
+                isSoftState: MonitoringIssueActivity.softState(from: object.stateType),
                 hostIsInDowntime: hostDowntime.map { $0 > 0 }
             )
         )

@@ -59,6 +59,27 @@ final class StatusMenuInteractionTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(emptySize.height, 17)
     }
 
+    func testMenuBarPulseTracksIssueChangesEvenWhenTheCountsMatch() {
+        let sourceID = UUID()
+        func counts(host: String, kind: MonitoringObjectKind = .service, severity: MonitoringSeverity) -> MenuBarIssueCounts {
+            MenuBarIssueCounts(issues: [
+                MonitoringIssue(
+                    sourceID: sourceID, nativeID: host, kind: kind, hostName: host,
+                    serviceName: kind == .service ? "HTTP" : nil, displayName: "HTTP",
+                    severity: severity, summary: "", isAcknowledged: false, isInDowntime: false
+                ),
+            ])
+        }
+        let first = counts(host: "api-01", severity: .warning)
+        let second = counts(host: "api-02", severity: .warning)
+        XCTAssertEqual(first.compactText, second.compactText)
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(first, counts(host: "api-01", severity: .warning))
+        XCTAssertEqual(first.highestSeverity, .warning)
+        XCTAssertEqual(counts(host: "api-01", kind: .host, severity: .unknown).highestSeverity, .unknown)
+        XCTAssertNil(counts(host: "api-01", severity: .pending).highestSeverity)
+    }
+
     func testSSHSettingsDisclosureRespondsAcrossTheEntireRow() {
         var isExpanded = false
         let view = SSHSettingsDisclosureRow(

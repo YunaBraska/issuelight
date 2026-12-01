@@ -137,7 +137,7 @@ struct ThrukSnapshotDecoder {
             activity: .init(
                 isFlapping: object.isFlapping?.value,
                 notificationsEnabled: object.notificationsEnabled?.value,
-                isSoftState: (object.stateType?.value).map { $0 == 0 },
+                isSoftState: MonitoringIssueActivity.softState(from: object.stateType?.value),
                 hostIsInDowntime: (object.hostScheduledDowntimeDepth?.value).map { $0 > 0 }
             )
         )

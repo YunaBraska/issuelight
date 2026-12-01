@@ -5,6 +5,27 @@ import XCTest
 final class Icinga2SnapshotLoaderTests: XCTestCase {
     private let stubHost = "snapshot-\(UUID().uuidString.lowercased()).example.test"
 
+    func testSoftStateFilterKeepsHardAndUnreportedStates() async throws {
+        let services = [
+            ("soft", #","state_type":0"#),
+            ("hard", #","state_type":1"#),
+            ("missing", ""),
+            ("unexpected", #","state_type":3"#),
+        ].map { name, stateType in
+            #"{"type":"Service","name":"edge!\#(name)","attrs":{"name":"\#(name)","display_name":"\#(name)","host_name":"edge","state":2,"acknowledgement":0,"downtime_depth":0,"check_attempt":1,"max_check_attempts":3\#(stateType)}}"#
+        }
+        let result = await load(serviceBody: #"{"results":[\#(services.joined(separator: ","))]}"#)
+        guard case .loaded(let snapshot) = result else { return XCTFail("Expected a loaded snapshot") }
+
+        var filter = SourceIssueFilter()
+        filter.hostConditions = [.softState]
+        XCTAssertEqual(filter.retainingVisibleIssues(snapshot.issues), snapshot.issues)
+        filter.serviceConditions = [.softState]
+        XCTAssertEqual(Set(filter.retainingVisibleIssues(snapshot.issues).map(\.displayName)), ["hard", "missing", "unexpected"])
+        XCTAssertEqual(snapshot.issues.first { $0.displayName == "hard" }?.activity.isSoftState, false)
+        XCTAssertNil(snapshot.issues.first { $0.displayName == "unexpected" }?.activity.isSoftState)
+    }
+
     func testLoadUsesProblemFiltersAndReturnsProviderNeutralSnapshot() async throws {
         let recorder = RequestRecorder()
         StubURLProtocol.configure(host: stubHost) { request in

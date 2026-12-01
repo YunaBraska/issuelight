@@ -33,6 +33,14 @@ public struct MonitoringIssueActivity: Equatable, Sendable {
         self.isSoftState = isSoftState
         self.hostIsInDowntime = hostIsInDowntime
     }
+
+    static func softState(from stateType: Int?) -> Bool? {
+        switch stateType {
+        case 0: true
+        case 1: false
+        default: nil
+        }
+    }
 }
 
 public struct MonitoringIssue: Equatable, Identifiable, Sendable {
@@ -252,7 +260,7 @@ private struct IcingaResult: Decodable {
         MonitoringIssueActivity(
             isFlapping: attrs.flapping,
             notificationsEnabled: attrs.enableNotifications,
-            isSoftState: attrs.stateType.map { $0 == 0 },
+            isSoftState: MonitoringIssueActivity.softState(from: attrs.stateType.flatMap(Int.init(exactly:))),
             hostIsInDowntime: joins?.host?.downtimeDepth.map { $0 > 0 }
         )
     }

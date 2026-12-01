@@ -118,6 +118,8 @@ TLS policy. It does not own monitoring-state presentation or notifications.
   queries, command-CGI CSRF state, actions, and classic-web object URLs. It MUST
   reject successful-looking HTML and JSON responses that are not the expected
   Nagios CGI contract.
+- `PRV-009` Setup MAY suggest a provider for a new source when exactly one
+  adapter recognizes the URL. Manual selection overrides the suggestion.
 
 ### Credentials
 
