@@ -96,8 +96,11 @@ provider confirms the command.
 ### Notifications
 
 - `NOTIFY-001` Notifications MUST be disabled by default. IssueLight MUST ask
-  macOS for notification access only through the Allow Notifications button in
-  General settings.
+  macOS for notification access when the user turns on the switch in General.
+  The switch MUST show On only with macOS permission. If permission is missing
+  after the request, IssueLight MUST open Notifications in System Settings.
+  Switching off MUST persist across relaunch, clear app notifications, and
+  preserve source policies.
 - `NOTIFY-002` The first successful snapshot in an app session MUST establish
   a baseline without notifying. A later newly actionable issue or severity
   escalation MAY notify according to that source's selected policy. The summary

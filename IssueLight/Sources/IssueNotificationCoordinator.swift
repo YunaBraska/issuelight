@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import IssueLightCore
@@ -42,6 +43,15 @@ final class IssueNotificationPolicyStore: ObservableObject {
 
     private let defaults: UserDefaults
     private let key = "issueNotificationPolicies"
+    private let desktopNotificationsKey = "desktopNotificationsRequested"
+
+    var desktopNotificationsRequested: Bool {
+        get {
+            // Before the switch existed, the macOS permission was the global preference.
+            defaults.object(forKey: desktopNotificationsKey) as? Bool ?? true
+        }
+        set { defaults.set(newValue, forKey: desktopNotificationsKey) }
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -221,6 +231,7 @@ protocol IssueNotificationCenterClient: AnyObject {
     func setResponseHandler(_ handler: @escaping @MainActor (String) -> Void)
     func currentAuthorization() async -> IssueNotificationAuthorization
     func requestAuthorization() async -> IssueNotificationAuthorization
+    func openNotificationSettings()
     func deliver(_ content: IssueNotificationContent) async throws
     func remove(identifier: String)
     func removeAll()
@@ -248,12 +259,12 @@ final class SystemIssueNotificationCenter: NSObject, IssueNotificationCenterClie
     }
 
     func requestAuthorization() async -> IssueNotificationAuthorization {
-        do {
-            _ = try await center.requestAuthorization(options: [.alert])
-            return await currentAuthorization()
-        } catch {
-            return .denied
-        }
+        _ = try? await center.requestAuthorization(options: [.alert])
+        return await currentAuthorization()
+    }
+
+    func openNotificationSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
     }
 
     func deliver(_ content: IssueNotificationContent) async throws {
@@ -312,10 +323,23 @@ final class SystemIssueNotificationCenter: NSObject, IssueNotificationCenterClie
 @MainActor
 final class IssueNotificationCoordinator: ObservableObject {
     @Published private(set) var authorization = IssueNotificationAuthorization.notDetermined
+    @Published private(set) var isEnablingDesktopNotifications = false
+    @Published private var desktopNotificationsRequested: Bool {
+        didSet { policyStore.desktopNotificationsRequested = desktopNotificationsRequested }
+    }
     let policyStore: IssueNotificationPolicyStore
 
+    var desktopNotificationsEnabled: Bool {
+        desktopNotificationsRequested && authorization == .authorized
+    }
+
+    var needsDesktopNotificationPermission: Bool {
+        desktopNotificationsRequested && authorization == .denied
+    }
+
     private let notificationCenter: IssueNotificationCenterClient
-    private var isRequestingAuthorization = false
+    private var authorizationCheck = UUID()
+    private var deliverySession = UUID()
     private var planner = IssueNotificationPlanner()
     private var sourceObservation: AnyCancellable?
     private var snapshotObservation: AnyCancellable?
@@ -336,7 +360,9 @@ final class IssueNotificationCoordinator: ObservableObject {
         notificationCenter: IssueNotificationCenterClient? = nil,
         locale: Locale
     ) {
-        self.policyStore = policyStore ?? IssueNotificationPolicyStore()
+        let policyStore = policyStore ?? IssueNotificationPolicyStore()
+        self.policyStore = policyStore
+        desktopNotificationsRequested = policyStore.desktopNotificationsRequested
         self.notificationCenter = notificationCenter ?? SystemIssueNotificationCenter()
         self.locale = locale
         self.notificationCenter.setResponseHandler { [weak self] identifier in
@@ -395,7 +421,12 @@ final class IssueNotificationCoordinator: ObservableObject {
     }
 
     func refreshAuthorizationStatus() async {
-        authorization = await notificationCenter.currentAuthorization()
+        guard !isEnablingDesktopNotifications else { return }
+        let check = UUID()
+        authorizationCheck = check
+        let status = await notificationCenter.currentAuthorization()
+        guard authorizationCheck == check else { return }
+        updateAuthorization(status)
     }
 
     func prepareForSession() async {
@@ -404,11 +435,45 @@ final class IssueNotificationCoordinator: ObservableObject {
         await refreshAuthorizationStatus()
     }
 
-    func requestAuthorization() async {
-        guard authorization == .notDetermined, !isRequestingAuthorization else { return }
-        isRequestingAuthorization = true
-        defer { isRequestingAuthorization = false }
-        authorization = await notificationCenter.requestAuthorization()
+    func setDesktopNotificationsEnabled(_ enabled: Bool) async {
+        guard !isEnablingDesktopNotifications else { return }
+        guard enabled else {
+            desktopNotificationsRequested = false
+            clearNotifications()
+            return
+        }
+
+        isEnablingDesktopNotifications = true
+        authorizationCheck = UUID()
+        defer { isEnablingDesktopNotifications = false }
+
+        let current = await notificationCenter.currentAuthorization()
+        let status = current == .notDetermined ? await notificationCenter.requestAuthorization() : current
+        updateAuthorization(status)
+        desktopNotificationsRequested = true
+        if status != .authorized {
+            notificationCenter.openNotificationSettings()
+        }
+    }
+
+    private func updateAuthorization(_ status: IssueNotificationAuthorization) {
+        guard status != authorization else { return }
+        let wasEnabled = desktopNotificationsEnabled
+        authorization = status
+        if wasEnabled && !desktopNotificationsEnabled {
+            clearNotifications()
+        }
+    }
+
+    private func clearNotifications() {
+        deliverySession = UUID()
+        notificationTargets.removeAll()
+        let previousWork = pendingWork
+        pendingWork = Task { [notificationCenter] in
+            // An in-flight system request must finish before its notification can be cleared.
+            await previousWork?.value
+            notificationCenter.removeAll()
+        }
     }
 
     func setPolicy(_ policy: IssueNotificationPolicy, for sourceID: UUID) async {
@@ -460,7 +525,7 @@ final class IssueNotificationCoordinator: ObservableObject {
                 identifiersToRemove.append(IssueNotificationPlanner.identifier(for: source.id))
             }
             if let summary = plan.summary,
-               authorization == .authorized {
+               desktopNotificationsEnabled {
                 contents.append(content(for: summary, source: source))
             }
         }
@@ -470,13 +535,15 @@ final class IssueNotificationCoordinator: ObservableObject {
             notificationTargets[identifier] = nil
         }
         let previousWork = pendingWork
-        pendingWork = Task { [notificationCenter] in
+        let session = deliverySession
+        pendingWork = Task { [weak self, notificationCenter] in
             await previousWork?.value
             guard !Task.isCancelled else { return }
             for identifier in Set(identifiersToRemove) {
                 notificationCenter.remove(identifier: identifier)
             }
             for content in contents {
+                guard self?.deliverySession == session else { return }
                 try? await notificationCenter.deliver(content)
             }
         }

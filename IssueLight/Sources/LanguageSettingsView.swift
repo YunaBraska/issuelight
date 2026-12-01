@@ -54,15 +54,8 @@ struct IssueLightSettingsView: View {
 
             GeneralSettingsView(
                 languageSettings: languageSettings,
-                authorization: notificationCoordinator.authorization,
-                requestAuthorization: {
-                    Task { await notificationCoordinator.requestAuthorization() }
-                }
+                notificationCoordinator: notificationCoordinator
             )
-                .task { await notificationCoordinator.refreshAuthorizationStatus() }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                    Task { await notificationCoordinator.refreshAuthorizationStatus() }
-                }
                 .tabItem {
                     Label {
                         Text(verbatim: AppLocalization.string("Allgemein", locale: locale))
@@ -144,37 +137,25 @@ final class SettingsWindowConfigurationView: NSView {
 
 struct GeneralSettingsView: View {
     @ObservedObject var languageSettings: AppLanguageSettings
-    let authorization: IssueNotificationAuthorization
-    let requestAuthorization: () -> Void
+    @ObservedObject var notificationCoordinator: IssueNotificationCoordinator
     @Environment(\.locale) private var locale
 
     var body: some View {
         Form {
             Section {
-                LabeledContent {
-                    switch authorization {
-                    case .notDetermined:
-                        Button(
-                            AppLocalization.string("Benachrichtigungen erlauben", locale: locale),
-                            action: requestAuthorization
-                        )
-                        .accessibilityIdentifier("allow-notifications-button")
-                    case .authorized:
-                        Label {
-                            Text(verbatim: AppLocalization.string("Aktiv", locale: locale))
-                        } icon: {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
+                Toggle(
+                    AppLocalization.string("Benachrichtigungen", locale: locale),
+                    isOn: Binding(
+                        get: { notificationCoordinator.desktopNotificationsEnabled },
+                        set: { enabled in
+                            Task { await notificationCoordinator.setDesktopNotificationsEnabled(enabled) }
                         }
-                        .accessibilityIdentifier("notifications-authorized")
-                    case .denied:
-                        Label(AppLocalization.string("In macOS deaktiviert", locale: locale), systemImage: "bell.slash")
-                            .foregroundStyle(.secondary)
-                    }
-                } label: {
-                    Text(verbatim: AppLocalization.string("Benachrichtigungen", locale: locale))
-                }
-                if authorization == .denied {
+                    )
+                )
+                .toggleStyle(.switch)
+                .disabled(notificationCoordinator.isEnablingDesktopNotifications)
+                .accessibilityIdentifier("desktop-notifications-toggle")
+                if notificationCoordinator.needsDesktopNotificationPermission {
                     Text(
                         verbatim: AppLocalization.string(
                             "Aktiviere IssueLight unter Systemeinstellungen › Mitteilungen.",
@@ -203,6 +184,10 @@ struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .task { await notificationCoordinator.refreshAuthorizationStatus() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await notificationCoordinator.refreshAuthorizationStatus() }
+        }
         .accessibilityIdentifier("general-settings")
     }
 }

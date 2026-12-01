@@ -461,26 +461,47 @@ final class StatusMenuInteractionTests: XCTestCase {
         }
     }
 
-    func testNotificationPermissionButtonIsReplacedByActiveStatus() throws {
+    func testDesktopNotificationSwitchHandlesGrantDisableAndSystemSettings() throws {
         let size = CGSize(width: 620, height: 370)
-        var permissionRequests = 0
-        let authorizationViews = [IssueNotificationAuthorization.notDetermined, .authorized, .denied]
-        for (index, authorization) in authorizationViews.enumerated() {
-            let view = GeneralSettingsView(
-                languageSettings: AppLanguageSettings(selection: .system),
-                authorization: authorization,
-                requestAuthorization: { permissionRequests += 1 }
-            )
-            .environment(\.locale, Locale(identifier: "en"))
-            .environment(\.colorScheme, .light)
+        let suiteName = "IssueLightDesktopNotificationSwitch.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let client = RecordingNotificationCenterClient()
+        let coordinator = IssueNotificationCoordinator(
+            policyStore: IssueNotificationPolicyStore(defaults: defaults),
+            notificationCenter: client,
+            locale: Locale(identifier: "en")
+        )
+        let view = GeneralSettingsView(
+            languageSettings: AppLanguageSettings(selection: .system),
+            notificationCoordinator: coordinator
+        )
+        .environment(\.locale, Locale(identifier: "en"))
+        .environment(\.colorScheme, .light)
 
-            NativeViewRenderer.click(CGPoint(x: 520, y: 335), in: view, size: size)
-            XCTAssertEqual(permissionRequests, 1)
+        func capture(_ state: String) throws {
             if let directory = ProcessInfo.processInfo.environment["ISSUELIGHT_NOTIFICATION_SCREENSHOT_DIR"] {
                 try NativeViewRenderer.pngData(for: view, size: size)
-                    .write(to: URL(fileURLWithPath: directory).appendingPathComponent("Notifications-\(index).png"))
+                    .write(to: URL(fileURLWithPath: directory).appendingPathComponent("Notifications-\(state).png"))
             }
         }
+
+        let toggle = CGPoint(x: 570, y: 335)
+        try capture("Off")
+        NativeViewRenderer.click(toggle, in: view, size: size)
+        XCTAssertTrue(coordinator.desktopNotificationsEnabled)
+        XCTAssertEqual(client.authorizationRequests, 1)
+        try capture("On")
+
+        NativeViewRenderer.click(toggle, in: view, size: size)
+        XCTAssertFalse(coordinator.desktopNotificationsEnabled)
+
+        client.authorizationStatus = .denied
+        NativeViewRenderer.click(toggle, in: view, size: size)
+        XCTAssertFalse(coordinator.desktopNotificationsEnabled)
+        XCTAssertEqual(client.authorizationRequests, 1)
+        XCTAssertEqual(client.settingsOpens, 1)
+        try capture("Permission")
     }
 
     func testSourceSettingsShowOnlyTheSelectedSourcesNotificationPolicy() async throws {

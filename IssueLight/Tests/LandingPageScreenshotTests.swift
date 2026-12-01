@@ -682,8 +682,7 @@ final class LandingPageScreenshotTests: XCTestCase {
     private var notificationSettingsView: some View {
         GeneralSettingsView(
             languageSettings: AppLanguageSettings(selection: .system),
-            authorization: .authorized,
-            requestAuthorization: {}
+            notificationCoordinator: screenshotNotificationCoordinator(locale: Locale(identifier: "en_US"))
         )
         .frame(width: 728, height: 528)
         .environment(\.locale, Locale(identifier: "en_US"))
@@ -839,6 +838,7 @@ private final class ScreenshotNotificationCenterClient: IssueNotificationCenterC
     func setResponseHandler(_: @escaping @MainActor (String) -> Void) {}
     func currentAuthorization() async -> IssueNotificationAuthorization { .authorized }
     func requestAuthorization() async -> IssueNotificationAuthorization { .authorized }
+    func openNotificationSettings() {}
     func deliver(_: IssueNotificationContent) async throws {}
     func remove(identifier _: String) {}
     func removeAll() {}
