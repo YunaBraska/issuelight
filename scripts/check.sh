@@ -197,6 +197,7 @@ ISSUELIGHT_APP_STORE_DIST_DIRECTORY="$check_work_directory/AppStore" \
 sh scripts/package-app-store.sh "$release_version" 1
 store_app="$check_work_directory/AppStore/IssueLight.app"
 test -d "$store_app"
+test "$(plutil -extract ITSAppUsesNonExemptEncryption raw -expect bool "$store_app/Contents/Info.plist")" = false
 test ! -d "$store_app/Contents/Frameworks/Sparkle.framework"
 test ! -e "$store_app/Contents/Resources/Sparkle-LICENSE.txt"
 if /usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$store_app/Contents/Info.plist" >/dev/null 2>&1 \
