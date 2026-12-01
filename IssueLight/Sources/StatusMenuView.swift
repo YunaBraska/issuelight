@@ -175,11 +175,13 @@ struct StatusMenuView: View {
             saveSourceFilter: model.saveIssueFilter,
             visibleScreenSize: visibleScreenSize ?? NSScreen.main?.visibleFrame.size
         )
-        .background {
+        .overlay(alignment: .topLeading) {
             StatusMenuWindowPlacement { size in
                 if visibleScreenSize != size { visibleScreenSize = size }
             }
-            .frame(width: 0, height: 0)
+            .frame(width: 1, height: 1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
         .onChange(of: model.sources.map(\.id), initial: true) { _, sourceIDs in
             filters.reconcile(
@@ -259,7 +261,11 @@ struct StatusMenuWindowPlacement: NSViewRepresentable {
                     height: height
                 )
                 if fitted != frame {
-                    window.setFrame(fitted, display: window.isVisible)
+                    if fitted.size == frame.size {
+                        window.setFrameOrigin(fitted.origin)
+                    } else {
+                        window.setFrame(fitted, display: window.isVisible)
+                    }
                 }
                 update?(visible.size)
             }

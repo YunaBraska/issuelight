@@ -111,6 +111,19 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         ENABLE_APP_SANDBOX: NO
 
+  IssueLightReviewUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - ReviewUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: berlin.yuna.issuelight.review-ui-tests
+        SWIFT_VERSION: 5.0
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+
 schemes:
   IssueLight:
     build:
@@ -130,3 +143,10 @@ schemes:
         IssueLightAppStore: all
     archive:
       config: Release
+  IssueLightReviewUI:
+    build:
+      targets:
+        IssueLightReviewUITests: [test]
+    test:
+      targets:
+        - IssueLightReviewUITests

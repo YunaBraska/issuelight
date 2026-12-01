@@ -45,6 +45,7 @@
 		6099663AAEF17546D879E2F4 /* PanelFilterSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A3BB5DC3F8ADDA61DAECC4D /* PanelFilterSettings.swift */; };
 		63CA65203517415A75811A5C /* IssueLightApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F4B6283E19456DD6950A2C1 /* IssueLightApp.swift */; };
 		684F0EC938C371EE26A0F025 /* PanelFilterSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 431A4F926C4FE2D977AE599E /* PanelFilterSettingsTests.swift */; };
+		6D9F2D5DE053048D19BC801D /* StatusMenuReviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B11603FB95C0A167E551BADC /* StatusMenuReviewTests.swift */; };
 		6DED76D9A2DEEAF1134EBF9F /* InteractionStyles.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E91D0BA7732C8919245AE4 /* InteractionStyles.swift */; };
 		70B663DEDAF6DDD5FEEBFFF5 /* ExternalActionCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDED0A17E2827B7F6258D479 /* ExternalActionCoordinatorTests.swift */; };
 		70D7ADE8D0598C8DE677591D /* IssueNotificationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1552EFA0F1AE02133FB7D1FF /* IssueNotificationCoordinator.swift */; };
@@ -112,10 +113,12 @@
 		97C6E00A2AD6D8AD6E1AF5CC /* ExternalActionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalActionCoordinator.swift; sourceTree = "<group>"; };
 		9C6B865BDCA932C90AC9194D /* SourceNameSuggestion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceNameSuggestion.swift; sourceTree = "<group>"; };
 		A9314850837CB46A15DED06A /* IssueLight.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = IssueLight.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B11603FB95C0A167E551BADC /* StatusMenuReviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenuReviewTests.swift; sourceTree = "<group>"; };
 		B1D1EF8621B37EDA49826C93 /* AppDistribution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDistribution.swift; sourceTree = "<group>"; };
 		B4A3CB918861A6E32F276DAF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B97F335B12E0E1191A755D4B /* AppUpdateController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateController.swift; sourceTree = "<group>"; };
 		BED4B5CC52CB74943616BC82 /* IssueLightModelTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = IssueLightModelTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		BFB05EC04B721B6F857ED0BF /* IssueLightReviewUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = IssueLightReviewUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C6AD30D677CEE494FE6F0D89 /* StatusMenuInteractionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenuInteractionTests.swift; sourceTree = "<group>"; };
 		CB3B44DEDEE906A5C4924575 /* Sparkle-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Sparkle-LICENSE.txt"; sourceTree = "<group>"; };
 		DDED0A17E2827B7F6258D479 /* ExternalActionCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalActionCoordinatorTests.swift; sourceTree = "<group>"; };
@@ -186,6 +189,7 @@
 				A9314850837CB46A15DED06A /* IssueLight.app */,
 				F6F8CAD83D6C023F422BEE76 /* IssueLightAppStore.app */,
 				BED4B5CC52CB74943616BC82 /* IssueLightModelTests.xctest */,
+				BFB05EC04B721B6F857ED0BF /* IssueLightReviewUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -203,10 +207,19 @@
 			children = (
 				581391636F9109EC47B2B64D /* Packages */,
 				FF3A3D01053070F3C7BEE15F /* Resources */,
+				AB217F253BDEDB63234DFE64 /* ReviewUITests */,
 				DA4E9E6D8421D5237CA2A767 /* Sources */,
 				3AA6CD3F61AFBA0101E030AC /* Tests */,
 				400AA8A0637F3F720E218030 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		AB217F253BDEDB63234DFE64 /* ReviewUITests */ = {
+			isa = PBXGroup;
+			children = (
+				B11603FB95C0A167E551BADC /* StatusMenuReviewTests.swift */,
+			);
+			path = ReviewUITests;
 			sourceTree = "<group>";
 		};
 		DA4E9E6D8421D5237CA2A767 /* Sources */ = {
@@ -316,6 +329,23 @@
 			productReference = BED4B5CC52CB74943616BC82 /* IssueLightModelTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		C670CF006AB3791900CDF87F /* IssueLightReviewUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1E635E047F35207AD954D6C4 /* Build configuration list for PBXNativeTarget "IssueLightReviewUITests" */;
+			buildPhases = (
+				11B145A6F4209FB2014B22FC /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = IssueLightReviewUITests;
+			packageProductDependencies = (
+			);
+			productName = IssueLightReviewUITests;
+			productReference = BFB05EC04B721B6F857ED0BF /* IssueLightReviewUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -331,6 +361,9 @@
 					};
 					8F354CB4A6F0AAF2094482E2 = {
 						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
+					C670CF006AB3791900CDF87F = {
 						ProvisioningStyle = Manual;
 					};
 				};
@@ -376,6 +409,7 @@
 				8F354CB4A6F0AAF2094482E2 /* IssueLight */,
 				79398017C5B7D297331C4555 /* IssueLightAppStore */,
 				B059ACC62CCB29243330E8A3 /* IssueLightModelTests */,
+				C670CF006AB3791900CDF87F /* IssueLightReviewUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -417,6 +451,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		11B145A6F4209FB2014B22FC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6D9F2D5DE053048D19BC801D /* StatusMenuReviewTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		B33066B95ECCD03E2C533925 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -513,6 +555,25 @@
 					"@loader_path/../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "berlin.yuna.issuelight.model-tests";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		273EB70EAD1EF7B7B6A79349 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "berlin.yuna.issuelight.review-ui-tests";
 				SDKROOT = macosx;
 				SWIFT_VERSION = 5.0;
 			};
@@ -669,6 +730,25 @@
 			};
 			name = Release;
 		};
+		9C995854EC60D45C740CDD89 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "berlin.yuna.issuelight.review-ui-tests";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
 		A792310717DFCE683FF3317E /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -789,6 +869,15 @@
 			buildConfigurations = (
 				E03B945DC8D61A835AB3749C /* Debug */,
 				FE140748D295C1C618A2507F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		1E635E047F35207AD954D6C4 /* Build configuration list for PBXNativeTarget "IssueLightReviewUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9C995854EC60D45C740CDD89 /* Debug */,
+				273EB70EAD1EF7B7B6A79349 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

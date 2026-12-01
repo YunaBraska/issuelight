@@ -60,6 +60,10 @@ Regenerate the Xcode project after changing `IssueLight/project.yml`:
 xcodegen generate --spec IssueLight/project.yml
 ```
 
+Run the `IssueLightReviewUI` scheme on an interactive Mac to check the real
+menu bar panel. It uses `~/Applications/IssueLight Review.app` with sources
+that populate several issue counters.
+
 Run the complete local CI contract with `sh scripts/check.sh`. The real-system
 matrices are documented in
 [`integration/icinga2/README.md`](integration/icinga2/README.md) and
