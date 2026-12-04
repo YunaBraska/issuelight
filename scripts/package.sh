@@ -341,7 +341,7 @@ if test -n "$update_public_key"; then
     }
     "$generate_appcast" \
         --ed-key-file "$update_key" \
-        --download-url-prefix "https://github.com/YunaBraska/issuelight/releases/download/$version/" \
+        --download-url-prefix "${MACOS_UPDATE_DOWNLOAD_URL_PREFIX:-https://github.com/YunaBraska/issuelight/releases/download/$version/}" \
         --maximum-versions 1 \
         --disable-signing-warning \
         -o "$dist_directory/appcast.xml" \
