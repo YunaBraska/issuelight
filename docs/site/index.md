@@ -151,6 +151,6 @@ description: See which servers and services need attention in your Mac menu bar.
   <div class="shell closing-content">
     <img src="{{ '/assets/app-icon.png' | relative_url }}" alt="IssueLight lighthouse app icon" width="148" height="148">
     <div><p class="eyebrow"><span></span>Apache-2.0 open source</p><h2>Get IssueLight for your Mac.</h2><p>Download the app, connect a monitoring source and choose which alerts you want to see.</p></div>
-    <div class="actions"><a class="button" href="{{ '/install.html' | relative_url }}">Install IssueLight</a><a class="button secondary" href="{{ '/documentation.html' | relative_url }}">Read the docs</a></div>
+    <div class="actions"><a class="button" href="{{ '/install.html' | relative_url }}">Install IssueLight</a><a class="button secondary" href="{{ '/documentation.html' | relative_url }}">Read the docs</a><a href="{{ '/install.html' | relative_url }}#planned-distribution">Planned distribution</a></div>
   </div>
 </section>

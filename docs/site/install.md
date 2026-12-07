@@ -1,17 +1,23 @@
 ---
 layout: default
 title: Install IssueLight
-description: Install the current signed IssueLight release or build it from source on macOS.
+description: Install IssueLight on macOS with Homebrew or a signed download.
+planned_channels: [apple-store, opendmg]
 ---
 
 <section class="page-hero shell">
   <p class="eyebrow"><span></span>Install IssueLight</p>
   <h1>Install IssueLight on your Mac.</h1>
-  <p>Direct releases are published for macOS 14 and later. The direct edition is Developer ID signed, notarized and keeps its signed Sparkle update feed. The App Store edition will use Apple's update channel when it becomes available.</p>
+  <p>IssueLight supports macOS 14 and later. Install it with Homebrew or download the signed app directly.</p>
+</section>
+
+<section class="shell" id="homebrew">
+  <h2>{% include distribution-icon.html channel="homebrew" %} Homebrew for macOS</h2>
+  <pre><code>brew install --cask yunabraska/tap/issuelight</code></pre>
 </section>
 
 <section class="steps shell">
-  <article><span>01</span><div><h2>Download the latest release</h2><p>Open the latest GitHub release, download the universal DMG or ZIP and move IssueLight to Applications. Gatekeeper verifies the notarized direct build when you first open it.</p></div></article>
+  <article><span>01</span><div><h2>{% include distribution-icon.html channel="github" %} GitHub download</h2><p>Download the universal DMG or ZIP and move IssueLight to Applications. Gatekeeper verifies the notarized app when you first open it.</p><a class="button" href="{{ site.releases }}">Download latest release</a></div></article>
   <article><span>02</span><div><h2>Connect a monitoring source</h2><p>Open IssueLight from the menu bar and add an Icinga 2, Thruk, Checkmk or Nagios Core source. Credentials stay in your macOS Keychain.</p></div></article>
   <article><span>03</span><div><h2>Build from source when contributing</h2><pre><code>git clone https://github.com/YunaBraska/issuelight.git
 cd issuelight
@@ -25,7 +31,4 @@ xcodebuild test \
   <article><span>05</span><div><h2>Open the native app</h2><p>Open <code>IssueLight/IssueLight.xcodeproj</code> in Xcode and run the <code>IssueLight</code> scheme. A development build is not a notarized distribution package.</p></div></article>
 </section>
 
-<section class="callout shell">
-  <div><strong>Use the signed direct edition</strong><p>New direct releases publish a signed Sparkle update feed. Existing installations ask before they install an update.</p></div>
-  <a class="button" href="{{ site.releases }}">Download latest release</a>
-</section>
+{% include distribution-plans.html class="shell" %}
