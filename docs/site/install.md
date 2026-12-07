@@ -6,7 +6,7 @@ description: Install the current signed IssueLight release or build it from sour
 
 <section class="page-hero shell">
   <p class="eyebrow"><span></span>Install IssueLight</p>
-  <h1>Monitor infrastructure from the macOS menu bar.</h1>
+  <h1>Install IssueLight on your Mac.</h1>
   <p>Direct releases are published for macOS 14 and later. The direct edition is Developer ID signed, notarized and keeps its signed Sparkle update feed. The App Store edition will use Apple's update channel when it becomes available.</p>
 </section>
 

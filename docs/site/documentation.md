@@ -6,8 +6,10 @@ description: Product, security, development and integration documentation for Is
 
 <section class="page-hero shell">
   <p class="eyebrow"><span></span>Documentation</p>
-  <h1>Follow the evidence.</h1>
-  <p>Use the specifications for accepted behavior and the development guide to build, test and review the app.</p>
+  <h1>Set up monitoring and understand your alerts.</h1>
+  <p>Open Settings to add your monitoring source. Choose your provider and sign in, then open the menu bar to see host and service problems. An acknowledgement means someone is working on an issue. Scheduled downtime means the alert is expected.</p>
+  <p><a href="{{ '/install.html' | relative_url }}">Install and connect your first source</a> · <a href="{{ '/review.html' | relative_url }}">See the app in pictures</a></p>
+  <h2>Technical reference</h2>
 </section>
 
 <section class="document-list shell">

@@ -1,19 +1,19 @@
 ---
 layout: default
-title: Attention-first infrastructure monitoring
-description: IssueLight keeps infrastructure problems in the macOS menu bar and stays quiet when everything is healthy.
+title: Server and service alerts for Mac
+description: See which servers and services need attention in your Mac menu bar. Track alerts from Icinga, Thruk, Checkmk and Nagios Core together.
 ---
 
 <section class="hero shell">
   <div class="hero-copy">
-    <p class="eyebrow"><span></span>Icinga 2, Thruk, Checkmk and Nagios Core, without the dashboard detour</p>
-    <h1>See what needs you. Ignore the rest.</h1>
-    <p class="lead">IssueLight turns monitoring state into a small, native macOS signal. Healthy systems stay out of the way. Problems arrive ordered by attention, across every source you configured.</p>
+    <p class="eyebrow"><span></span>Infrastructure monitoring for Mac</p>
+    <h1>Find the failing service before you open a dashboard.</h1>
+    <p class="lead">Check problems from Icinga, Thruk, Checkmk and Nagios Core in one list. See which alerts are new and which someone has already acknowledged.</p>
     <div class="actions">
       <a class="button" href="{{ '/install.html' | relative_url }}">Download IssueLight</a>
       <a class="button secondary" href="{{ site.repository }}">View the source</a>
     </div>
-    <p class="release-note"><span>Signed open source</span> macOS 14+ · Icinga 2 baseline · Thruk, Checkmk and Nagios Core supported</p>
+    <p class="release-note"><span>Signed open source</span> macOS 14+ · Works with Icinga 2, Thruk, Checkmk and Nagios Core</p>
   </div>
   <figure class="hero-shot app-window">
     <div class="window-bar"><span></span><span></span><span></span><strong>Menu bar status</strong></div>
@@ -31,7 +31,7 @@ description: IssueLight keeps infrastructure problems in the macOS menu bar and 
 <section class="section shell">
   <div class="section-heading">
     <p class="eyebrow"><span></span>Daily use</p>
-    <h2>Small surface. Deliberate signal.</h2>
+    <h2>See active problems first.</h2>
     <p>IssueLight is not a second Icinga dashboard. It is the quick check before you decide whether a dashboard is needed.</p>
   </div>
   <div class="principles">
@@ -44,7 +44,7 @@ description: IssueLight keeps infrastructure problems in the macOS menu bar and 
 <section class="section shell security-section">
   <div class="security-copy">
     <p class="eyebrow"><span></span>Quiet notifications</p>
-    <h2>New signal, not recurring noise.</h2>
+    <h2>Get notified when a problem appears or gets worse.</h2>
     <p>Notifications are off until you enable a policy for a source. Existing problems establish a silent baseline. Only a new or escalated problem earns a banner.</p>
     <ul class="check-list">
       <li><strong>Per source</strong><span>Choose critical, warning and critical, or every attention state.</span></li>
@@ -102,8 +102,8 @@ description: IssueLight keeps infrastructure problems in the macOS menu bar and 
 <section class="section shell provider-section">
   <div class="section-heading">
     <p class="eyebrow"><span></span>Provider-aware setup</p>
-    <h2>One flow. The right fields for each system.</h2>
-    <p>Choose the provider explicitly, then give IssueLight as little as possible. Endpoint normalization, API discovery and provider-specific authentication fill in the rest.</p>
+    <h2>Connect your monitoring systems.</h2>
+    <p>Choose the provider explicitly, then give IssueLight as little as possible. IssueLight shows the sign-in fields for the system you selected.</p>
   </div>
   <div class="provider-grid">
     <figure class="app-window">
@@ -147,49 +147,10 @@ description: IssueLight keeps infrastructure problems in the macOS menu bar and 
   </div>
 </section>
 
-<section class="evidence-band">
-  <div class="shell evidence-layout">
-    <div>
-      <p class="eyebrow"><span></span>Tested against the thing itself</p>
-      <h2>Real monitoring systems, not optimistic JSON fixtures.</h2>
-    </div>
-    <div class="matrix" role="list" aria-label="Real-system integration coverage">
-      <span role="listitem">HTTP</span>
-      <span role="listitem">HTTPS</span>
-      <span role="listitem">Basic auth</span>
-      <span role="listitem">mTLS</span>
-      <span role="listitem">Private CA</span>
-      <span role="listitem">Exact pinning</span>
-      <span role="listitem">Rejected auth</span>
-      <span role="listitem">Rejected trust</span>
-      <span role="listitem">Thruk 3.30</span>
-      <span role="listitem">Naemon</span>
-      <span role="listitem">API-key commands</span>
-      <span role="listitem">Checkmk 2.5</span>
-      <span role="listitem">Nagios Core 4.5</span>
-      <span role="listitem">Command CGI CSRF</span>
-    </div>
-    <p class="evidence-note">The pinned Icinga, OMD Labs and Checkmk containers plus a source-built Nagios Core drive the same public provider paths used by the app. Unit tests cover deterministic domain behavior. The screenshot test renders the production SwiftUI views shown on this page.</p>
-  </div>
-</section>
-
-<section class="section shell scope-section">
-  <div class="section-heading">
-    <p class="eyebrow"><span></span>Scope you can reason about</p>
-    <h2>Icinga 2 baseline. Four systems through one boundary.</h2>
-    <p>Icinga 2 is the current compatibility baseline. Thruk, Checkmk and Nagios Core cross the same provider boundary and are verified against pinned official releases. Provider capabilities decide which commands are available.</p>
-  </div>
-  <div class="scope-grid">
-    <div><strong>Available now</strong><p>Multiple sources, refresh, attention ordering, quiet notifications, strict TLS options, Keychain credentials, recheck, acknowledgement, fixed downtime and stale-state retention.</p></div>
-    <div><strong>Still required</strong><p>The final application check is an installed-app test with a genuinely user-protected mTLS private key.</p></div>
-    <div><strong>Release status</strong><p>Signed and notarized universal ZIP and DMG releases ship with signed updates. Store packages use the shared CI/CD delivery flow.</p></div>
-  </div>
-</section>
-
 <section class="closing-band">
   <div class="shell closing-content">
     <img src="{{ '/assets/app-icon.png' | relative_url }}" alt="IssueLight lighthouse app icon" width="148" height="148">
-    <div><p class="eyebrow"><span></span>Apache-2.0 open source</p><h2>Inspect it. Test it. Make the signal better.</h2><p>IssueLight is developed in public with its specifications, architecture decisions, real integration lab and release evidence in the repository.</p></div>
-    <div class="actions"><a class="button" href="{{ site.repository }}">Open GitHub</a><a class="button secondary" href="{{ '/documentation.html' | relative_url }}">Read the docs</a></div>
+    <div><p class="eyebrow"><span></span>Apache-2.0 open source</p><h2>Get IssueLight for your Mac.</h2><p>Download the app, connect a monitoring source and choose which alerts you want to see.</p></div>
+    <div class="actions"><a class="button" href="{{ '/install.html' | relative_url }}">Install IssueLight</a><a class="button secondary" href="{{ '/documentation.html' | relative_url }}">Read the docs</a></div>
   </div>
 </section>
