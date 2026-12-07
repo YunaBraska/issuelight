@@ -1,7 +1,7 @@
 title: IssueLight
 product: IssueLight
 author: Yuna Morgenstern
-description: Attention-first infrastructure monitoring for the macOS menu bar.
+description: See which servers and services need attention in your Mac menu bar. Track alerts from Icinga, Thruk, Checkmk and Nagios Core together.
 repository: https://github.com/YunaBraska/issuelight
 support: https://github.com/YunaBraska/issuelight/issues
 releases: https://github.com/YunaBraska/issuelight/releases
