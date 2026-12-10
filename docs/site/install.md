@@ -2,7 +2,7 @@
 layout: default
 title: Install IssueLight
 description: Install IssueLight on macOS with Homebrew or a signed download.
-planned_channels: [apple-store, opendmg]
+planned_channels: [apple-store]
 ---
 
 <section class="page-hero shell">
@@ -14,6 +14,12 @@ planned_channels: [apple-store, opendmg]
 <section class="shell" id="homebrew">
   <h2>{% include distribution-icon.html channel="homebrew" %} Homebrew for macOS</h2>
   <pre><code>brew install --cask yunabraska/tap/issuelight</code></pre>
+</section>
+
+<section id="opendmg" class="shell">
+  <h2>{% include distribution-icon.html channel="opendmg" %} OpenDMG for macOS</h2>
+  <p>On macOS 14 or later, open OpenDMG, search for <strong>IssueLight</strong>, and choose Get. OpenDMG installs the published GitHub release.</p>
+  <p><a class="button" href="https://opendmg.app/#get">Get OpenDMG</a></p>
 </section>
 
 <section class="steps shell">
