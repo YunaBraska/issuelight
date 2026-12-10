@@ -64,6 +64,11 @@ Run the `IssueLightReviewUI` scheme on an interactive Mac to check the real
 menu bar panel. It uses `~/Applications/IssueLight Review.app` with sources
 that populate several issue counters.
 
+`scripts/run_review_app.sh` updates that bundle in place using an Apple
+Development identity and reuses the saved review profile. Set
+`APPLE_DEVELOPMENT_IDENTITY_SHA1` if more than one development identity is
+available. macOS may request file access once when migrating from ad hoc signing.
+
 Run the complete local CI contract with `sh scripts/check.sh`. The real-system
 matrices are documented in
 [`integration/icinga2/README.md`](integration/icinga2/README.md) and
