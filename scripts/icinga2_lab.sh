@@ -47,7 +47,7 @@ generate_ssh_fixture_identity() {
 wait_for_ssh_fixture() {
   attempt=0
   while [ "$attempt" -lt 40 ]; do
-    if nc -z -G 1 127.0.0.1 "$ISSUELIGHT_SSH_PORT" 2>/dev/null; then
+    if nc -z -w 1 127.0.0.1 "$ISSUELIGHT_SSH_PORT" 2>/dev/null; then
       ssh-keyscan \
         -p "$ISSUELIGHT_SSH_PORT" \
         127.0.0.1 \
@@ -156,35 +156,34 @@ CURL_CONFIG
 generate_server_identity() {
   # Icinga's generated leaf lacks the serverAuth EKU required by Apple's SSL policy.
   # shellcheck disable=SC2016
-  compose exec -T icinga2 sh -ceu '
+  compose exec -T -u 0 icinga2 sh -ceu '
     cert_dir=/data/var/lib/icinga2/certs
     ca_dir=/data/var/lib/icinga2/ca
-    openssl req -new -newkey rsa:2048 -nodes \
-      -keyout "$cert_dir/localhost.key.new" \
-      -out "$cert_dir/localhost.csr.new" \
-      -subj /CN=localhost 2>/dev/null
-    openssl x509 -req \
-      -in "$cert_dir/localhost.csr.new" \
-      -CA "$ca_dir/ca.crt" \
-      -CAkey "$ca_dir/ca.key" \
-      -CAcreateserial \
-      -days 365 \
-      -sha256 \
-      -out "$cert_dir/localhost.crt.new" \
-      -extfile /dev/stdin 2>/dev/null <<EOF
+    issue_leaf() {
+      leaf=$1
+      common_name=$2
+      names=$3
+      openssl req -new -newkey rsa:2048 -nodes \
+        -keyout "$leaf.key.new" -out "$leaf.csr.new" -subj "/CN=$common_name" 2>/dev/null
+      openssl x509 -req -in "$leaf.csr.new" \
+        -CA "$ca_dir/ca.crt" -CAkey "$ca_dir/ca.key" -CAcreateserial \
+        -days 365 -sha256 -out "$leaf.crt.new" -extfile /dev/stdin 2>/dev/null <<EOF
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth
-subjectAltName=DNS:localhost,DNS:icinga2
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid,issuer
+subjectAltName=$names
 EOF
-    mv "$cert_dir/localhost.key.new" "$cert_dir/localhost.key"
-    mv "$cert_dir/localhost.csr.new" "$cert_dir/localhost.csr"
-    mv "$cert_dir/localhost.crt.new" "$cert_dir/localhost.crt"
-    chown icinga:icinga \
-      "$cert_dir/localhost.key" \
-      "$cert_dir/localhost.csr" \
-      "$cert_dir/localhost.crt"
-    chmod 600 "$cert_dir/localhost.key"
+      chmod 600 "$leaf.key.new"
+      mv "$leaf.key.new" "$leaf.key"
+      mv "$leaf.crt.new" "$leaf.crt"
+      rm "$leaf.csr.new"
+    }
+
+    issue_leaf "$cert_dir/localhost" localhost DNS:localhost,DNS:icinga2
+    chown icinga:icinga "$cert_dir/localhost.key" "$cert_dir/localhost.crt"
+    issue_leaf /var/lib/issuelight-web-tls/web icinga-web.issuelight.test DNS:icinga-web.issuelight.test
   '
   compose restart icinga2 >/dev/null
   wait_for_api
@@ -263,6 +262,7 @@ verify_app_model_multi_source() {
   ISSUELIGHT_LIVE_ICINGA_SOCKS_URL="https://icinga2:5665" \
   ISSUELIGHT_LIVE_ICINGA_HTTP_SSH_URL="http://localhost:28081" \
   ISSUELIGHT_LIVE_ICINGA_HTTP_SOCKS_URL="http://web-gateway:8081" \
+  ISSUELIGHT_LIVE_ICINGA_HTTPS_WEB_URL="https://icinga-web.issuelight.test:8443/icingaweb2/icingadb/host?name=down-host" \
   ISSUELIGHT_REQUIRE_LIVE_ICINGA=1 \
   ISSUELIGHT_ICINGA_BASIC_PASSWORD="$ISSUELIGHT_ICINGA_BASIC_PASSWORD" \
   ISSUELIGHT_LIVE_ICINGA_CA_PATH="$ISSUELIGHT_ICINGA_ARTIFACTS_DIR/ca.crt" \
@@ -313,7 +313,56 @@ expect_body_contains() {
   printf '%s: verified\n' "$label"
 }
 
-verify_matrix() {
+verify_ssh_contract() (
+  # Use a private control socket so teardown cannot affect any other SSH session.
+  control_dir=$(mktemp -d)
+  control_socket="$control_dir/ssh"
+  ssh_target=operator@127.0.0.1
+  ssh_command() {
+    ssh -F /dev/null -p "$ISSUELIGHT_SSH_PORT" -S "$control_socket" "$@" "$ssh_target"
+  }
+  trap 'ssh_command -O exit >/dev/null 2>&1 || true; rmdir "$control_dir"' EXIT
+  trap 'exit 1' HUP INT TERM
+  ports=$(python3 -c 'from socket import socket
+with socket() as local, socket() as socks:
+    local.bind(("127.0.0.1", 0))
+    socks.bind(("127.0.0.1", 0))
+    print(local.getsockname()[1], socks.getsockname()[1])')
+  local_forward=${ports% *}
+  socks_port=${ports#* }
+  ssh_command -M -N -f -o BatchMode=yes -o ExitOnForwardFailure=yes \
+    -o ConnectTimeout=5 -o StrictHostKeyChecking=yes \
+    -o "UserKnownHostsFile=$ISSUELIGHT_ICINGA_ARTIFACTS_DIR/ssh-known-hosts" \
+    -o IdentitiesOnly=yes -i "$ISSUELIGHT_ICINGA_ARTIFACTS_DIR/ssh-tunnel" \
+    -L "127.0.0.1:$local_forward:localhost:25666" -D "127.0.0.1:$socks_port"
+
+  for route in local-forward socks; do
+    set --
+    case "$route" in
+      local-forward) host="localhost:$local_forward" ;;
+      socks)
+        host="icinga2:5665"
+        set -- --socks5-hostname "127.0.0.1:$socks_port"
+        ;;
+    esac
+    status=$(curl --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' \
+      "$@" --noproxy '' --cacert "$ISSUELIGHT_ICINGA_ARTIFACTS_DIR/ca.crt" --config - \
+      "https://$host/v1/objects/hosts?attrs=name&limit=1" <<CURL_CONFIG
+user = "issuelight-basic:$ISSUELIGHT_ICINGA_BASIC_PASSWORD"
+CURL_CONFIG
+    )
+    expect_status 200 "$status" "Icinga API through SSH $route"
+  done
+
+  web_host=$(curl --fail --silent --show-error --max-time 10 --noproxy '' \
+    --socks5-hostname "127.0.0.1:$socks_port" \
+    --cacert "$ISSUELIGHT_ICINGA_ARTIFACTS_DIR/ca.crt" \
+    "https://icinga-web.issuelight.test:8443/icingaweb2/icingadb/host?name=down-host")
+  expect_body_contains "Host intentionally down for IssueLight integration tests" \
+    "$web_host" "HTTPS Icinga Web through SSH"
+)
+
+verify_server_contract() {
   wait_for_api
   wait_for_web
 
@@ -356,8 +405,11 @@ CURL_CONFIG
   expect_status 200 "$trusted" "private CA trust"
 
   mtls=$(curl --silent --show-error --insecure --output /dev/null --write-out '%{http_code}' \
-    --cert-type P12 --cert "$ISSUELIGHT_ICINGA_ARTIFACTS_DIR/issuelight-live-client.p12:$ISSUELIGHT_ICINGA_PKCS12_PASSWORD" \
-    "https://localhost:$ISSUELIGHT_ICINGA_PORT/v1/objects/hosts?attrs=name&limit=1")
+    --cert-type P12 --config - \
+    "https://localhost:$ISSUELIGHT_ICINGA_PORT/v1/objects/hosts?attrs=name&limit=1" <<CURL_CONFIG
+cert = "$ISSUELIGHT_ICINGA_ARTIFACTS_DIR/issuelight-live-client.p12:$ISSUELIGHT_ICINGA_PKCS12_PASSWORD"
+CURL_CONFIG
+  )
   expect_status 200 "$mtls" "client certificate"
 
   web_host=$(curl --fail --silent --show-error \
@@ -374,7 +426,20 @@ CURL_CONFIG
     "$web_service" \
     "Icinga Web service deep link"
 
+  verify_ssh_contract
+}
+
+verify_live_states() {
+  ISSUELIGHT_LIVE_ICINGA_URL="https://localhost:$ISSUELIGHT_ICINGA_PORT" \
+  ISSUELIGHT_LIVE_ICINGA_CA_PATH="$ISSUELIGHT_ICINGA_ARTIFACTS_DIR/ca.crt" \
+    python3 "$LAB_DIR/verify-states.py" "$@"
+}
+
+verify_matrix() {
+  verify_server_contract
   verify_swift_mtls
+  verify_live_states swift test --package-path "$ROOT_DIR/Packages/IssueLightCore" \
+    --filter Icinga2LiveStateFilterTests
   verify_app_model_multi_source
 
   printf 'Icinga 2 integration matrix passed.\n'
@@ -383,10 +448,11 @@ CURL_CONFIG
 case "${1:-}" in
   start)
     generate_ssh_fixture_identity
-    compose up -d --build
+    compose up -d --build icinga2 database ssh-gateway
     wait_for_api
     wait_for_ssh_fixture
     generate_server_identity
+    compose up -d
     generate_client_identity
     reschedule_fixture_checks
     wait_for_fixture
@@ -396,6 +462,11 @@ case "${1:-}" in
     ;;
   verify)
     verify_matrix
+    ;;
+  api-test)
+    verify_server_contract
+    verify_live_states
+    printf 'Icinga 2 server contract passed.\n'
     ;;
   status)
     compose ps
@@ -407,7 +478,7 @@ case "${1:-}" in
     compose down --volumes
     ;;
   *)
-    printf 'Usage: %s {start|verify|status|stop|clean}\n' "$0" >&2
+    printf 'Usage: %s {start|verify|api-test|status|stop|clean}\n' "$0" >&2
     exit 2
     ;;
 esac

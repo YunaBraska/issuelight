@@ -418,12 +418,16 @@ final class IssueLightModel: ObservableObject {
 
     func webTarget(sourceID: UUID, url: URL) -> IssueWebTarget? {
         guard let source = sources.first(where: { $0.id == sourceID }) else { return nil }
+        let tunnel = AppDistribution.supportsSSHTunnels ? resolvedSSHTunnelConfiguration(for: source) : nil
+        let fallbackPort: Int? = tunnel.flatMap { config in
+            config.port != 22 && config.port == source.endpoint.effectiveHTTPPort ? 22 : nil
+        }
         return IssueWebTarget(
             sourceID: source.id,
             url: url,
-            automaticSSHTunnel: AppDistribution.supportsSSHTunnels
-                ? resolvedSSHTunnelConfiguration(for: source)
-                : nil
+            automaticSSHTunnel: tunnel,
+            fallbackSSHPort: fallbackPort,
+            locale: localizationLocale
         )
     }
 
@@ -473,8 +477,6 @@ final class IssueLightModel: ObservableObject {
         switch error {
         case .applicationUnavailable:
             message = localized("Für diese Aktion ist keine passende App installiert.")
-        case .secureTunnelUnsupported:
-            message = localized("Automatische SSH-Tunnel für HTTPS-Webseiten sind wegen der Zertifikatsprüfung nicht verfügbar. Verwende direkten Zugriff oder eine HTTP-Verbindung innerhalb des Tunnels.")
         case .tunnelCouldNotStart(let detail):
             message = localized("Der SSH-Tunnel konnte nicht gestartet werden: \(detail)")
         }

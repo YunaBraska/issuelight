@@ -9,6 +9,8 @@ struct IssueWebTarget: Equatable {
     let sourceID: UUID
     let url: URL
     let automaticSSHTunnel: SSHTunnelConfiguration?
+    var fallbackSSHPort: Int? = nil
+    var locale: Locale = .current
 }
 
 enum AutomaticConnectionPath: Equatable {
@@ -245,7 +247,6 @@ final class AutomaticConnectionCoordinator {
 enum ExternalActionError: Error, Equatable {
     case applicationUnavailable
     case tunnelCouldNotStart(String)
-    case secureTunnelUnsupported
 }
 
 @MainActor
@@ -255,14 +256,19 @@ final class ExternalActionCoordinator: ObservableObject {
     private let tunnelManager: SSHTunnelManager
     private var terminationObserver: NSObjectProtocol?
     private var sourceObservation: AnyCancellable?
+    private var observedSources: [UUID: MonitoringSource]?
+    private var secureWindows: [UUID: SSHWebWindow] = [:]
+    private let openSecureWeb: ((URL, Int) -> Void)?
 
     init(
         openURL: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) },
         canConnect: @escaping (String, Int) async -> Bool = {
             await TCPReachabilityProbe.canConnect(host: $0, port: $1)
         },
-        tunnelManager: SSHTunnelManager? = nil
+        tunnelManager: SSHTunnelManager? = nil,
+        openSecureWeb: ((URL, Int) -> Void)? = nil
     ) {
+        self.openSecureWeb = openSecureWeb
         self.openURL = openURL
         self.canConnect = canConnect
         self.tunnelManager = tunnelManager ?? SSHTunnelManager()
@@ -278,20 +284,25 @@ final class ExternalActionCoordinator: ObservableObject {
     }
 
     func openWeb(_ target: IssueWebTarget) async -> Result<URL, ExternalActionError> {
-        guard target.automaticSSHTunnel != nil else {
+        guard let host = target.url.host, let directPort = target.url.effectiveHTTPPort else {
+            return .failure(.applicationUnavailable)
+        }
+        guard let tunnel = target.automaticSSHTunnel else {
             return openURL(target.url) ? .success(target.url) : .failure(.applicationUnavailable)
         }
-        let directPort = target.url.port ?? (target.url.scheme?.lowercased() == "https" ? 443 : 80)
-        if await canConnect(target.url.host ?? "", directPort) {
+        let source = observedSources?[target.sourceID]
+        let directlyReachable = await canConnect(host, directPort)
+        guard observedSources == nil || observedSources?[target.sourceID] == source && source?.isEnabled == true else {
+            return .failure(.applicationUnavailable)
+        }
+        if directlyReachable {
+            secureWindows[target.sourceID]?.close()
             tunnelManager.stopWeb(sourceID: target.sourceID)
             return openURL(target.url) ? .success(target.url) : .failure(.applicationUnavailable)
         }
 
-        guard target.url.scheme?.lowercased() == "http" else {
-            return .failure(.secureTunnelUnsupported)
-        }
-        guard let tunnel = target.automaticSSHTunnel else {
-            return openURL(target.url) ? .success(target.url) : .failure(.applicationUnavailable)
+        if target.url.scheme?.lowercased() == "https" {
+            return await openSecureWebThroughSSH(target, configuration: tunnel)
         }
 
         switch await tunnelManager.start(sourceID: target.sourceID, targetURL: target.url, configuration: tunnel) {
@@ -309,6 +320,42 @@ final class ExternalActionCoordinator: ObservableObject {
         }
     }
 
+    private func openSecureWebThroughSSH(
+        _ target: IssueWebTarget,
+        configuration: SSHTunnelConfiguration
+    ) async -> Result<URL, ExternalActionError> {
+        let proxy = await tunnelManager.startSOCKS(
+            sourceID: target.sourceID,
+            configuration: configuration,
+            fallbackPort: target.fallbackSSHPort,
+            webTarget: target.url
+        )
+        switch proxy {
+        case .success(let port):
+            if let openSecureWeb {
+                openSecureWeb(target.url, port)
+                return .success(target.url)
+            }
+            let window: SSHWebWindow
+            if let existing = secureWindows[target.sourceID], existing.proxyPort == port {
+                window = existing
+            } else {
+                // A replaced window must not stop the newly opened proxy.
+                secureWindows.removeValue(forKey: target.sourceID)?.close()
+                window = SSHWebWindow(proxyPort: port) { [weak self] closedWindow in
+                    guard let self, secureWindows[target.sourceID] === closedWindow else { return }
+                    secureWindows.removeValue(forKey: target.sourceID)
+                    tunnelManager.stopWeb(sourceID: target.sourceID)
+                }
+                secureWindows[target.sourceID] = window
+            }
+            window.open(target.url, locale: target.locale)
+            return .success(target.url)
+        case .failure(.message(let message)):
+            return .failure(.tunnelCouldNotStart(message))
+        }
+    }
+
     func openRemote(_ url: URL) -> Result<URL, ExternalActionError> {
         openURL(url) ? .success(url) : .failure(.applicationUnavailable)
     }
@@ -316,7 +363,18 @@ final class ExternalActionCoordinator: ObservableObject {
     func observeSources(_ model: IssueLightModel) {
         sourceObservation = model.$sources.sink { [weak self] sources in
             MainActor.assumeIsolated {
-                self?.tunnelManager.reconcileSources(sources)
+                guard let self else { return }
+                let current = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0) })
+                for (id, before) in self.observedSources ?? [:] {
+                    let after = current[id]
+                    if after?.isEnabled != true || before.endpoint != after?.endpoint
+                        || before.web != after?.web || before.sshTunnel != after?.sshTunnel {
+                        self.secureWindows[id]?.close()
+                        self.tunnelManager.stopWeb(sourceID: id)
+                    }
+                }
+                self.observedSources = current
+                self.tunnelManager.reconcileSources(sources)
             }
         }
     }
@@ -347,7 +405,8 @@ final class SSHTunnelManager {
     func startSOCKS(
         sourceID: UUID,
         configuration: SSHTunnelConfiguration,
-        fallbackPort _: Int? = nil
+        fallbackPort _: Int? = nil,
+        webTarget _: URL? = nil
     ) async -> Result<Int, StartError> {
         .failure(.message("SSH tunnelling is unavailable in the App Store edition."))
     }
@@ -510,6 +569,7 @@ final class SSHTunnelManager {
         case web
         case api
         case proxy
+        case webProxy
     }
 
     private struct TunnelKey: Hashable {
@@ -577,11 +637,16 @@ final class SSHTunnelManager {
     func startSOCKS(
         sourceID: UUID,
         configuration: SSHTunnelConfiguration,
-        fallbackPort: Int? = nil
+        fallbackPort: Int? = nil,
+        webTarget: URL? = nil
     ) async -> Result<Int, StartError> {
-        let key = TunnelKey(sourceID: sourceID, purpose: .proxy)
+        let key = TunnelKey(sourceID: sourceID, purpose: webTarget == nil ? .proxy : .webProxy)
+        let targetHost = webTarget?.host?.lowercased()
+        let targetPort = webTarget?.effectiveHTTPPort
         if let active = activeTunnels[key],
            active.process.isRunning,
+           active.targetHost == targetHost,
+           active.targetPort == targetPort,
            active.configuration == configuration {
             return await awaitReadiness(key: key, active: active)
         }
@@ -622,8 +687,8 @@ final class SSHTunnelManager {
             let active = ActiveTunnel(
                 process: process,
                 localPort: localPort,
-                targetHost: nil,
-                targetPort: nil,
+                targetHost: targetHost,
+                targetPort: targetPort,
                 configuration: configuration
             )
             activeTunnels[key] = active
@@ -652,14 +717,10 @@ final class SSHTunnelManager {
                 stop(key: key)
                 continue
             }
-            if key.purpose == .web {
-                guard let web = source.web,
-                      web.baseURL.scheme?.lowercased() == "http" else {
-                    stop(key: key)
-                    continue
-                }
-                let targetPort = web.baseURL.port ?? 80
-                if web.baseURL.host != active.targetHost || targetPort != active.targetPort {
+            if key.purpose == .web || key.purpose == .webProxy {
+                if let url = source.web?.baseURL,
+                   url.host?.lowercased() != active.targetHost || url.effectiveHTTPPort != active.targetPort
+                   || url.scheme?.lowercased() != (key.purpose == .web ? "http" : "https") {
                     stop(key: key)
                 }
             } else if key.purpose == .api {
@@ -691,6 +752,7 @@ final class SSHTunnelManager {
 
     func stopWeb(sourceID: UUID) {
         stop(key: TunnelKey(sourceID: sourceID, purpose: .web))
+        stop(key: TunnelKey(sourceID: sourceID, purpose: .webProxy))
     }
 
     func resolvedConfiguration(for source: MonitoringSource) -> SSHTunnelConfiguration {
@@ -794,7 +856,9 @@ final class SSHTunnelManager {
                 return .failure(.message(sshStartupFailure(from: standardError)))
             }
             if await TCPReachabilityProbe.canConnect(host: "127.0.0.1", port: active.localPort, timeout: 1) {
-                return .success(active.localPort)
+                if activeTunnels[key]?.process === active.process && active.process.isRunning {
+                    return .success(active.localPort)
+                }
             }
             try? await Task.sleep(for: .milliseconds(100))
         }

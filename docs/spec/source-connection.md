@@ -240,8 +240,9 @@ TLS policy. It does not own monitoring-state presentation or notifications.
   TCP reachability alone.
 - `NAV-002` A row click MUST open the web object directly when reachable. An
   unreachable HTTP target MAY use the source-owned loopback forward. An
-  unreachable HTTPS target MUST fail closed until the original browser host can
-  be preserved.
+  unreachable HTTPS target MUST open in the native WebKit window through a
+  source-owned SOCKS proxy. It MUST retain the original HTTPS URL and system
+  certificate verification. Closing the window MUST close its proxy.
 - `NAV-003` An automatic tunnel MUST use `/usr/bin/ssh`, non-interactive
   authentication, loopback binding, a configured preferred port or a free
   fallback, and the user's OpenSSH configuration and agent unless an identity

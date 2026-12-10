@@ -1228,6 +1228,17 @@ final class IssueLightModelTests: XCTestCase {
                     && $0.serviceName == "cascaded-service"
             })
         }
+
+        let previous = try XCTUnwrap(model.snapshots[sources[0].id])
+        try await vault.store("wrong-fixture-password", for: scopes[0])
+        let refresh = try XCTUnwrap(model.refresh())
+        await refresh.value
+
+        XCTAssertEqual(model.snapshots[sources[0].id], previous)
+        XCTAssertEqual(model.refreshStates[sources[1].id], .current)
+        XCTAssertEqual(model.failedSources.map(\.source.id), [sources[0].id])
+        XCTAssertTrue(model.hasPartialRefreshFailure)
+
     }
 
     private func makeHarness(
