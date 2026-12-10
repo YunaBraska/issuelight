@@ -643,10 +643,11 @@ final class IssueLightModelTests: XCTestCase {
         )
     }
 
-    func testConnectionAttemptsExposeSSHFailureAfterDirectTLSFailure() async throws {
+    func testConnectionAttemptsExposeSSHFailureWithoutDisclosingIdentityPath() async throws {
         let script = SnapshotScript()
+        let missingIdentity = "/tmp/issuelight-test-missing-identity-\(UUID())"
         let coordinator = AutomaticConnectionCoordinator(
-            tunnelManager: SSHTunnelManager(executableURL: URL(fileURLWithPath: "/usr/bin/false")),
+            tunnelManager: SSHTunnelManager(additionalArguments: ["-F", "/dev/null", "-o", "ProxyCommand=false"]),
             canConnect: { _, _, _ in false }
         )
         let harness = try await makeHarness(
@@ -657,6 +658,8 @@ final class IssueLightModelTests: XCTestCase {
         await harness.model.load()
         let sourceID = try XCTUnwrap(harness.model.selectedSourceID)
         await script.enqueueConnectionResult(.failed(.tls), for: sourceID)
+        harness.model.sshTunnelHost = "127.0.0.1"
+        harness.model.sshTunnelIdentityFilePath = missingIdentity
 
         await harness.model.testConnection()
 
@@ -664,6 +667,8 @@ final class IssueLightModelTests: XCTestCase {
         XCTAssertEqual(apiAttempt.route, "Direkt → SSH")
         XCTAssertTrue(apiAttempt.outcome.contains("TLS-Handshake fehlgeschlagen"))
         XCTAssertTrue(apiAttempt.outcome.contains("SSH-Tunnel konnte nicht gestartet werden"))
+        XCTAssertTrue(apiAttempt.outcome.contains("SSH identity file is unavailable."))
+        XCTAssertFalse(apiAttempt.outcome.contains(missingIdentity))
     }
 
     func testConnectionTestCanonicalizesDiscoveredEndpointAndDefaultNameOnlyAfterProviderSuccess() async throws {

@@ -632,7 +632,7 @@ final class SSHTunnelManager {
                 return .success(port)
             case .failure(.message(let message)):
                 failures.append(
-                    candidates.count == 1 ? message : "SSH port \(candidate.port): \(message)"
+                    candidate.port == 22 && candidates.count == 1 ? message : "SSH port \(candidate.port): \(message)"
                 )
             }
         }
@@ -765,7 +765,7 @@ final class SSHTunnelManager {
                 return .success(port)
             case .failure(.message(let message)):
                 failures.append(
-                    candidates.count == 1 ? message : "SSH port \(candidate.port): \(message)"
+                    candidate.port == 22 && candidates.count == 1 ? message : "SSH port \(candidate.port): \(message)"
                 )
             }
         }
@@ -791,10 +791,7 @@ final class SSHTunnelManager {
             }
             if !active.process.isRunning {
                 activeTunnels.removeValue(forKey: key)
-                let data = standardError?.fileHandleForReading.readDataToEndOfFile() ?? Data()
-                let message = String(decoding: data, as: UTF8.self)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                return .failure(.message(message.isEmpty ? "SSH exited before the tunnel was ready." : message))
+                return .failure(.message(sshStartupFailure(from: standardError)))
             }
             if await TCPReachabilityProbe.canConnect(host: "127.0.0.1", port: active.localPort, timeout: 1) {
                 return .success(active.localPort)
@@ -806,6 +803,39 @@ final class SSHTunnelManager {
             stop(key: key)
         }
         return .failure(.message("SSH did not open the local port within five seconds."))
+    }
+
+    private func sshStartupFailure(from standardError: Pipe?) -> String {
+        let fallback = "SSH exited before the tunnel was ready."
+        guard let descriptor = standardError?.fileHandleForReading.fileDescriptor,
+              fcntl(descriptor, F_SETFL, O_NONBLOCK) != -1 else { return fallback }
+
+        // SSH helpers can keep the pipe open after ssh exits. Read available bytes only.
+        var buffer = [UInt8](repeating: 0, count: 8_192)
+        let count = buffer.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
+        guard count > 0 else { return fallback }
+
+        // SSH output can include private-key paths and text from user-configured commands.
+        let output = String(decoding: buffer.prefix(count), as: UTF8.self)
+        if output.contains("Host key verification failed") || output.contains("HOST IDENTIFICATION HAS CHANGED") {
+            return "SSH host key verification failed."
+        }
+        if output.contains("Identity file") && output.contains("not accessible") {
+            return "SSH identity file is unavailable."
+        }
+        if output.contains("Permission denied") {
+            return "SSH authentication failed."
+        }
+        if output.contains("Connection refused") {
+            return "SSH connection refused."
+        }
+        if output.localizedCaseInsensitiveContains("timed out") {
+            return "SSH connection timed out."
+        }
+        if output.contains("Could not resolve hostname") {
+            return "SSH host name could not be resolved."
+        }
+        return fallback
     }
 }
 

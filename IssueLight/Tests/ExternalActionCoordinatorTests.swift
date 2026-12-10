@@ -614,6 +614,35 @@ final class ExternalActionCoordinatorTests: XCTestCase {
         XCTAssertLessThanOrEqual(selectedPort, min(reservation.port + 100, 65_535))
     }
 
+    func testLiveSSHRejectsAnUntrustedGatewayHostKey() async throws {
+        let fixture = try liveSSHFixture()
+        let manager = SSHTunnelManager(
+            additionalArguments: [
+                "-F", "/dev/null",
+                "-o", "UserKnownHostsFile=/dev/null",
+                "-o", "GlobalKnownHostsFile=/dev/null",
+                "-o", "StrictHostKeyChecking=yes",
+            ]
+        )
+        let sourceID = UUID()
+        defer { manager.stop(sourceID: sourceID) }
+
+        let result = await manager.startSOCKS(
+            sourceID: sourceID,
+            configuration: SSHTunnelConfiguration(
+                bastionHost: "127.0.0.1",
+                username: "operator",
+                port: fixture.sshPort,
+                identityFilePath: fixture.identityFilePath
+            )
+        )
+
+        guard case .failure(.message(let message)) = result else {
+            return XCTFail("SSH accepted a gateway missing from known_hosts")
+        }
+        XCTAssertEqual(message, "SSH port \(fixture.sshPort): SSH host key verification failed.")
+    }
+
     func testLiveSSHTunnelForwardsHTTPAndClosesItsPort() async throws {
         let environment = ProcessInfo.processInfo.environment
         guard let portText = environment["ISSUELIGHT_LIVE_SSH_PORT"],
@@ -629,6 +658,7 @@ final class ExternalActionCoordinatorTests: XCTestCase {
 
         let manager = SSHTunnelManager(
             additionalArguments: [
+                "-F", "/dev/null",
                 "-o", "UserKnownHostsFile=\(knownHostsPath)",
                 "-o", "StrictHostKeyChecking=yes",
             ]
@@ -731,6 +761,7 @@ final class ExternalActionCoordinatorTests: XCTestCase {
 
         let manager = SSHTunnelManager(
             additionalArguments: [
+                "-F", "/dev/null",
                 "-o", "UserKnownHostsFile=\(knownHostsPath)",
                 "-o", "StrictHostKeyChecking=yes",
             ]
@@ -1109,6 +1140,7 @@ private struct LiveSSHFixture {
     func manager() -> SSHTunnelManager {
         SSHTunnelManager(
             additionalArguments: [
+                "-F", "/dev/null",
                 "-o", "UserKnownHostsFile=\(knownHostsPath)",
                 "-o", "StrictHostKeyChecking=yes",
             ]
