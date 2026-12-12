@@ -90,7 +90,7 @@ final class SSHWebWindow: NSWindowController, NSWindowDelegate, WKNavigationDele
 
     func open(_ url: URL, locale: Locale) {
         retryButton.title = AppLocalization.string("Erneut versuchen", locale: locale)
-        browserButton.title = AppLocalization.string("In Weboberfläche öffnen", locale: locale)
+        browserButton.title = AppLocalization.string("Im Browser ohne SSH-Tunnel der App öffnen", locale: locale)
         requestedURL = url
         load(url)
         showWindow(nil)

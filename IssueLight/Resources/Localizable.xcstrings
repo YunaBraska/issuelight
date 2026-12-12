@@ -25753,111 +25753,111 @@
 }
     }
   },
-  "In Weboberfläche öffnen": {
+  "Im Browser ohne SSH-Tunnel der App öffnen": {
     "localizations": {
 "de": {
   "stringUnit": { "state": "translated",
-    "value": "Im Browser öffnen"
+    "value": "Im Browser ohne SSH-Tunnel der App öffnen"
   }
 },
 "en": {
   "stringUnit": { "state": "translated",
-    "value": "Open in browser"
+    "value": "Open in browser without the app’s SSH tunnel"
   }
 },
 "sv": {
   "stringUnit": { "state": "translated",
-    "value": "Öppna i webbgränssnittet"
+    "value": "Öppna i webbläsaren utan appens SSH-tunnel"
   }
 },
 "es": {
   "stringUnit": { "state": "translated",
-    "value": "Abrir en la interfaz web"
+    "value": "Abrir en el navegador sin el túnel SSH de la app"
   }
 },
 "fr": {
   "stringUnit": { "state": "translated",
-    "value": "Ouvrir dans l'interface web"
+    "value": "Ouvrir dans le navigateur sans le tunnel SSH de l’app"
   }
 },
 "pt": {
   "stringUnit": { "state": "translated",
-    "value": "Abrir na interface da Web"
+    "value": "Abrir no navegador sem o túnel SSH do aplicativo"
   }
 },
 "ru": {
   "stringUnit": { "state": "translated",
-    "value": "Открыть в веб-интерфейсе"
+    "value": "Открыть в браузере без SSH-туннеля приложения"
   }
 },
 "tr": {
   "stringUnit": { "state": "translated",
-    "value": "Web Arayüzünde Aç"
+    "value": "Uygulamanın SSH tüneli olmadan tarayıcıda aç"
   }
 },
 "id": {
   "stringUnit": { "state": "translated",
-    "value": "Buka di Antarmuka Web"
+    "value": "Buka di browser tanpa terowongan SSH aplikasi"
   }
 },
 "vi": {
   "stringUnit": { "state": "translated",
-    "value": "Mở trong giao diện web"
+    "value": "Mở trong trình duyệt mà không dùng đường hầm SSH của ứng dụng"
   }
 },
 "zh-Hans": {
   "stringUnit": { "state": "translated",
-    "value": "在 Web 界面中打开"
+    "value": "在浏览器中打开，不使用应用的 SSH 隧道"
   }
 },
 "ja": {
   "stringUnit": { "state": "translated",
-    "value": "Webインターフェースで開く"
+    "value": "アプリの SSH トンネルを使わずにブラウザで開く"
   }
 },
 "ar": {
   "stringUnit": { "state": "translated",
-    "value": "فتح في واجهة الويب"
+    "value": "فتح في المتصفح دون نفق SSH الخاص بالتطبيق"
   }
 },
 "hi": {
   "stringUnit": { "state": "translated",
-    "value": "वेब इंटरफ़ेस में खोलें"
+    "value": "ऐप की SSH टनल के बिना ब्राउज़र में खोलें"
   }
 },
 "bn": {
   "stringUnit": { "state": "translated",
-    "value": "ওয়েব ইন্টারফেসে খুলুন"
+    "value": "অ্যাপের SSH টানেল ছাড়া ব্রাউজারে খুলুন"
   }
 },
 "mr": {
   "stringUnit": { "state": "translated",
-    "value": "वेब इंटरफेसमध्ये उघडा"
+    "value": "अ‍ॅपचा SSH टनेल न वापरता ब्राउझरमध्ये उघडा"
   }
 },
 "te": {
   "stringUnit": { "state": "translated",
-    "value": "వెబ్ ఇంటర్‌ఫేస్‌లో తెరవండి"
+    "value": "యాప్ SSH టన్నెల్ లేకుండా బ్రౌజర్‌లో తెరవండి"
   }
 },
 "ur": {
   "stringUnit": { "state": "translated",
-    "value": "ویب انٹرفیس میں کھولیں۔"
+    "value": "ایپ کی SSH ٹنل کے بغیر براؤزر میں کھولیں"
   }
 },
 "sw": {
   "stringUnit": { "state": "translated",
-    "value": "Fungua katika Kiolesura cha Wavuti"
+    "value": "Fungua kwenye kivinjari bila kutumia handaki la SSH la programu"
   }
 },
 "ha": {
   "stringUnit": { "state": "translated",
-    "value": "Buɗe a cikin Intanet"
+    "value": "Buɗe a burauza ba tare da ramin SSH na manhajar ba"
   }
 },
 "pcm": {
   "stringUnit": { "state": "translated",
-    "value": "Open for web interface"
+    "value": "Open for browser without di app SSH tunnel"
   }
 }
     }
