@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "de",
   "strings": {
+    "Erneut versuchen": {"localizations":{"ar":{"stringUnit":{"state":"translated","value":"حاول مرة أخرى"}},"bn":{"stringUnit":{"state":"translated","value":"আবার চেষ্টা করুন"}},"de":{"stringUnit":{"state":"translated","value":"Erneut versuchen"}},"en":{"stringUnit":{"state":"translated","value":"Try Again"}},"es":{"stringUnit":{"state":"translated","value":"Volver a intentar"}},"fr":{"stringUnit":{"state":"translated","value":"Réessayer"}},"ha":{"stringUnit":{"state":"translated","value":"Sake gwadawa"}},"hi":{"stringUnit":{"state":"translated","value":"फिर से कोशिश करें"}},"id":{"stringUnit":{"state":"translated","value":"Coba Lagi"}},"ja":{"stringUnit":{"state":"translated","value":"やり直す"}},"mr":{"stringUnit":{"state":"translated","value":"पुन्हा प्रयत्न करा"}},"pcm":{"stringUnit":{"state":"translated","value":"Try Again"}},"pt":{"stringUnit":{"state":"translated","value":"Tentar novamente"}},"ru":{"stringUnit":{"state":"translated","value":"Повторить попытку"}},"sv":{"stringUnit":{"state":"translated","value":"Försök igen"}},"sw":{"stringUnit":{"state":"translated","value":"Jaribu tena"}},"te":{"stringUnit":{"state":"translated","value":"మళ్లీ ప్రయత్నించండి"}},"tr":{"stringUnit":{"state":"translated","value":"Tekrar Dene"}},"ur":{"stringUnit":{"state":"translated","value":"دوبارہ کوشش کریں"}},"vi":{"stringUnit":{"state":"translated","value":"Thử lại"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"重试"}}}},
     "Allgemein": {"localizations":{"ar":{"stringUnit":{"state":"translated","value":"عام"}},"bn":{"stringUnit":{"state":"translated","value":"সাধারণ"}},"de":{"stringUnit":{"state":"translated","value":"Allgemein"}},"en":{"stringUnit":{"state":"translated","value":"General"}},"es":{"stringUnit":{"state":"translated","value":"General"}},"fr":{"stringUnit":{"state":"translated","value":"Général"}},"ha":{"stringUnit":{"state":"translated","value":"Na gaba ɗaya"}},"hi":{"stringUnit":{"state":"translated","value":"सामान्य"}},"id":{"stringUnit":{"state":"translated","value":"Umum"}},"ja":{"stringUnit":{"state":"translated","value":"一般"}},"mr":{"stringUnit":{"state":"translated","value":"सामान्य"}},"pcm":{"stringUnit":{"state":"translated","value":"General"}},"pt":{"stringUnit":{"state":"translated","value":"Geral"}},"ru":{"stringUnit":{"state":"translated","value":"Основные"}},"sv":{"stringUnit":{"state":"translated","value":"Allmänt"}},"sw":{"stringUnit":{"state":"translated","value":"Jumla"}},"te":{"stringUnit":{"state":"translated","value":"సాధారణం"}},"tr":{"stringUnit":{"state":"translated","value":"Genel"}},"ur":{"stringUnit":{"state":"translated","value":"عمومی"}},"vi":{"stringUnit":{"state":"translated","value":"Cài đặt chung"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"通用"}}}},
     "Problemdetails kopieren": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Copy Problem Details"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"复制问题详情"}},"hi":{"stringUnit":{"state":"translated","value":"समस्या का विवरण कॉपी करें"}},"es":{"stringUnit":{"state":"translated","value":"Copiar detalles del problema"}},"ar":{"stringUnit":{"state":"translated","value":"نسخ تفاصيل المشكلة"}},"fr":{"stringUnit":{"state":"translated","value":"Copier les détails du problème"}},"bn":{"stringUnit":{"state":"translated","value":"সমস্যার বিবরণ কপি করুন"}},"pt":{"stringUnit":{"state":"translated","value":"Copiar detalhes do problema"}},"id":{"stringUnit":{"state":"translated","value":"Salin detail masalah"}},"ur":{"stringUnit":{"state":"translated","value":"مسئلے کی تفصیلات نقل کریں"}},"ru":{"stringUnit":{"state":"translated","value":"Скопировать сведения о проблеме"}},"de":{"stringUnit":{"state":"translated","value":"Problemdetails kopieren"}},"ja":{"stringUnit":{"state":"translated","value":"問題の詳細をコピー"}},"pcm":{"stringUnit":{"state":"translated","value":"Copy problem details"}},"mr":{"stringUnit":{"state":"translated","value":"समस्येचे तपशील कॉपी करा"}},"vi":{"stringUnit":{"state":"translated","value":"Sao chép chi tiết sự cố"}},"te":{"stringUnit":{"state":"translated","value":"సమస్య వివరాలను కాపీ చేయండి"}},"sw":{"stringUnit":{"state":"translated","value":"Nakili maelezo ya tatizo"}},"ha":{"stringUnit":{"state":"translated","value":"Kwafi bayanan matsalar"}},"tr":{"stringUnit":{"state":"translated","value":"Sorun ayrıntılarını kopyala"}},"sv":{"stringUnit":{"state":"translated","value":"Kopiera probleminformation"}}}},
     "Ausgeblendete Probleme anzeigen": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Ausgeblendete Probleme anzeigen"}},"en":{"stringUnit":{"state":"translated","value":"Show hidden issues"}},"es":{"stringUnit":{"state":"translated","value":"Mostrar problemas ocultos"}},"fr":{"stringUnit":{"state":"translated","value":"Afficher les problèmes masqués"}},"pt":{"stringUnit":{"state":"translated","value":"Mostrar problemas ocultos"}},"id":{"stringUnit":{"state":"translated","value":"Tampilkan masalah tersembunyi"}},"tr":{"stringUnit":{"state":"translated","value":"Gizlenen sorunları göster"}},"sv":{"stringUnit":{"state":"translated","value":"Visa dolda problem"}},"ru":{"stringUnit":{"state":"translated","value":"Показать скрытые проблемы"}},"ja":{"stringUnit":{"state":"translated","value":"非表示の問題を表示"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"显示隐藏的问题"}},"ar":{"stringUnit":{"state":"translated","value":"إظهار المشكلات المخفية"}},"hi":{"stringUnit":{"state":"translated","value":"छिपी समस्याएँ दिखाएँ"}},"bn":{"stringUnit":{"state":"translated","value":"লুকানো সমস্যা দেখান"}},"ur":{"stringUnit":{"state":"translated","value":"چھپے ہوئے مسائل دکھائیں"}},"pcm":{"stringUnit":{"state":"translated","value":"Show problems wey hide"}},"mr":{"stringUnit":{"state":"translated","value":"लपवलेल्या समस्या दाखवा"}},"vi":{"stringUnit":{"state":"translated","value":"Hiện sự cố đã ẩn"}},"te":{"stringUnit":{"state":"translated","value":"దాచిన సమస్యలను చూపించు"}},"sw":{"stringUnit":{"state":"translated","value":"Onyesha matatizo yaliyofichwa"}},"ha":{"stringUnit":{"state":"translated","value":"Nuna matsalolin da aka ɓoye"}}}},
@@ -25098,6 +25099,52 @@
 }
     }
   },
+  "Menüfarben": { "localizations": {
+    "ar": { "stringUnit": { "state": "translated", "value": "ألوان القائمة" } },
+    "bn": { "stringUnit": { "state": "translated", "value": "মেনুর রং" } },
+    "de": { "stringUnit": { "state": "translated", "value": "Menüfarben" } },
+    "en": { "stringUnit": { "state": "translated", "value": "Menu colors" } },
+    "es": { "stringUnit": { "state": "translated", "value": "Colores del menú" } },
+    "fr": { "stringUnit": { "state": "translated", "value": "Couleurs du menu" } },
+    "ha": { "stringUnit": { "state": "translated", "value": "Launukan menu" } },
+    "hi": { "stringUnit": { "state": "translated", "value": "मेनू के रंग" } },
+    "id": { "stringUnit": { "state": "translated", "value": "Warna menu" } },
+    "ja": { "stringUnit": { "state": "translated", "value": "メニューの色" } },
+    "mr": { "stringUnit": { "state": "translated", "value": "मेनूचे रंग" } },
+    "pcm": { "stringUnit": { "state": "translated", "value": "Menu colours" } },
+    "pt": { "stringUnit": { "state": "translated", "value": "Cores do menu" } },
+    "ru": { "stringUnit": { "state": "translated", "value": "Цвета меню" } },
+    "sv": { "stringUnit": { "state": "translated", "value": "Menyfärger" } },
+    "sw": { "stringUnit": { "state": "translated", "value": "Rangi za menyu" } },
+    "te": { "stringUnit": { "state": "translated", "value": "మెనూ రంగులు" } },
+    "tr": { "stringUnit": { "state": "translated", "value": "Menü renkleri" } },
+    "ur": { "stringUnit": { "state": "translated", "value": "مینو کے رنگ" } },
+    "vi": { "stringUnit": { "state": "translated", "value": "Màu menu" } },
+    "zh-Hans": { "stringUnit": { "state": "translated", "value": "菜单颜色" } }
+  } },
+  "Standardfarben wiederherstellen": { "localizations": {
+    "ar": { "stringUnit": { "state": "translated", "value": "استعادة الألوان الافتراضية" } },
+    "bn": { "stringUnit": { "state": "translated", "value": "ডিফল্ট রং ফিরিয়ে আনুন" } },
+    "de": { "stringUnit": { "state": "translated", "value": "Standardfarben wiederherstellen" } },
+    "en": { "stringUnit": { "state": "translated", "value": "Restore Default Colors" } },
+    "es": { "stringUnit": { "state": "translated", "value": "Restaurar colores predeterminados" } },
+    "fr": { "stringUnit": { "state": "translated", "value": "Rétablir les couleurs par défaut" } },
+    "ha": { "stringUnit": { "state": "translated", "value": "Maido da launukan asali" } },
+    "hi": { "stringUnit": { "state": "translated", "value": "डिफ़ॉल्ट रंग बहाल करें" } },
+    "id": { "stringUnit": { "state": "translated", "value": "Pulihkan warna bawaan" } },
+    "ja": { "stringUnit": { "state": "translated", "value": "デフォルトの色に戻す" } },
+    "mr": { "stringUnit": { "state": "translated", "value": "मूळ रंग परत आणा" } },
+    "pcm": { "stringUnit": { "state": "translated", "value": "Bring back di original colours" } },
+    "pt": { "stringUnit": { "state": "translated", "value": "Restaurar cores padrão" } },
+    "ru": { "stringUnit": { "state": "translated", "value": "Восстановить цвета по умолчанию" } },
+    "sv": { "stringUnit": { "state": "translated", "value": "Återställ standardfärger" } },
+    "sw": { "stringUnit": { "state": "translated", "value": "Rejesha rangi chaguomsingi" } },
+    "te": { "stringUnit": { "state": "translated", "value": "డిఫాల్ట్ రంగులను పునరుద్ధరించండి" } },
+    "tr": { "stringUnit": { "state": "translated", "value": "Varsayılan renkleri geri yükle" } },
+    "ur": { "stringUnit": { "state": "translated", "value": "پہلے سے طے شدہ رنگ بحال کریں" } },
+    "vi": { "stringUnit": { "state": "translated", "value": "Khôi phục màu mặc định" } },
+    "zh-Hans": { "stringUnit": { "state": "translated", "value": "恢复默认颜色" } }
+  } },
   "Filter zurücksetzen": {
     "localizations": {
 "de": {
@@ -25752,111 +25799,111 @@
 }
     }
   },
-  "In Weboberfläche öffnen": {
+  "Im Browser ohne SSH-Tunnel der App öffnen": {
     "localizations": {
 "de": {
   "stringUnit": { "state": "translated",
-    "value": "Im Browser öffnen"
+    "value": "Im Browser ohne SSH-Tunnel der App öffnen"
   }
 },
 "en": {
   "stringUnit": { "state": "translated",
-    "value": "Open in browser"
+    "value": "Open in browser without the app’s SSH tunnel"
   }
 },
 "sv": {
   "stringUnit": { "state": "translated",
-    "value": "Öppna i webbgränssnittet"
+    "value": "Öppna i webbläsaren utan appens SSH-tunnel"
   }
 },
 "es": {
   "stringUnit": { "state": "translated",
-    "value": "Abrir en la interfaz web"
+    "value": "Abrir en el navegador sin el túnel SSH de la app"
   }
 },
 "fr": {
   "stringUnit": { "state": "translated",
-    "value": "Ouvrir dans l'interface web"
+    "value": "Ouvrir dans le navigateur sans le tunnel SSH de l’app"
   }
 },
 "pt": {
   "stringUnit": { "state": "translated",
-    "value": "Abrir na interface da Web"
+    "value": "Abrir no navegador sem o túnel SSH do aplicativo"
   }
 },
 "ru": {
   "stringUnit": { "state": "translated",
-    "value": "Открыть в веб-интерфейсе"
+    "value": "Открыть в браузере без SSH-туннеля приложения"
   }
 },
 "tr": {
   "stringUnit": { "state": "translated",
-    "value": "Web Arayüzünde Aç"
+    "value": "Uygulamanın SSH tüneli olmadan tarayıcıda aç"
   }
 },
 "id": {
   "stringUnit": { "state": "translated",
-    "value": "Buka di Antarmuka Web"
+    "value": "Buka di browser tanpa terowongan SSH aplikasi"
   }
 },
 "vi": {
   "stringUnit": { "state": "translated",
-    "value": "Mở trong giao diện web"
+    "value": "Mở trong trình duyệt mà không dùng đường hầm SSH của ứng dụng"
   }
 },
 "zh-Hans": {
   "stringUnit": { "state": "translated",
-    "value": "在 Web 界面中打开"
+    "value": "在浏览器中打开，不使用应用的 SSH 隧道"
   }
 },
 "ja": {
   "stringUnit": { "state": "translated",
-    "value": "Webインターフェースで開く"
+    "value": "アプリの SSH トンネルを使わずにブラウザで開く"
   }
 },
 "ar": {
   "stringUnit": { "state": "translated",
-    "value": "فتح في واجهة الويب"
+    "value": "فتح في المتصفح دون نفق SSH الخاص بالتطبيق"
   }
 },
 "hi": {
   "stringUnit": { "state": "translated",
-    "value": "वेब इंटरफ़ेस में खोलें"
+    "value": "ऐप की SSH टनल के बिना ब्राउज़र में खोलें"
   }
 },
 "bn": {
   "stringUnit": { "state": "translated",
-    "value": "ওয়েব ইন্টারফেসে খুলুন"
+    "value": "অ্যাপের SSH টানেল ছাড়া ব্রাউজারে খুলুন"
   }
 },
 "mr": {
   "stringUnit": { "state": "translated",
-    "value": "वेब इंटरफेसमध्ये उघडा"
+    "value": "अ‍ॅपचा SSH टनेल न वापरता ब्राउझरमध्ये उघडा"
   }
 },
 "te": {
   "stringUnit": { "state": "translated",
-    "value": "వెబ్ ఇంటర్‌ఫేస్‌లో తెరవండి"
+    "value": "యాప్ SSH టన్నెల్ లేకుండా బ్రౌజర్‌లో తెరవండి"
   }
 },
 "ur": {
   "stringUnit": { "state": "translated",
-    "value": "ویب انٹرفیس میں کھولیں۔"
+    "value": "ایپ کی SSH ٹنل کے بغیر براؤزر میں کھولیں"
   }
 },
 "sw": {
   "stringUnit": { "state": "translated",
-    "value": "Fungua katika Kiolesura cha Wavuti"
+    "value": "Fungua kwenye kivinjari bila kutumia handaki la SSH la programu"
   }
 },
 "ha": {
   "stringUnit": { "state": "translated",
-    "value": "Buɗe a cikin Intanet"
+    "value": "Buɗe a burauza ba tare da ramin SSH na manhajar ba"
   }
 },
 "pcm": {
   "stringUnit": { "state": "translated",
-    "value": "Open for web interface"
+    "value": "Open for browser without di app SSH tunnel"
   }
 }
     }

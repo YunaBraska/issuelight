@@ -11,6 +11,8 @@ struct IssueLightApp: App {
     @StateObject private var externalActions: ExternalActionCoordinator
     @StateObject private var notificationCoordinator: IssueNotificationCoordinator
     @StateObject private var panelFilters: PanelFilterSettings
+    @StateObject private var panelColors = PanelColorSettings()
+    private let menuBarPulse: MenuBarPulse
     private let updateController: AppUpdateController
 
     init() {
@@ -37,8 +39,9 @@ struct IssueLightApp: App {
             },
             open: { [weak issueModel, weak actionCoordinator] target in
                 guard let actionCoordinator else { return }
+                issueModel?.dismissActionError()
                 if case .failure(let error) = await actionCoordinator.openWeb(target) {
-                    issueModel?.reportExternalActionError(error)
+                    issueModel?.reportExternalActionError(error, sourceID: target.sourceID)
                 }
             }
         )
@@ -48,7 +51,10 @@ struct IssueLightApp: App {
         _languageSettings = StateObject(wrappedValue: settings)
         _externalActions = StateObject(wrappedValue: actionCoordinator)
         _notificationCoordinator = StateObject(wrappedValue: issueNotificationCoordinator)
-        _panelFilters = StateObject(wrappedValue: PanelFilterSettings())
+        let panelFilters = PanelFilterSettings()
+        _panelFilters = StateObject(wrappedValue: panelFilters)
+        menuBarPulse = MenuBarPulse()
+        menuBarPulse.observe(issueModel, filters: panelFilters)
         _model = StateObject(wrappedValue: issueModel)
         updateController = AppUpdateController()
     }
@@ -60,15 +66,19 @@ struct IssueLightApp: App {
                 externalActions: externalActions,
                 filters: panelFilters
             )
+                .environment(\.panelPalette, panelColors.palette)
                 .appLanguageEnvironment(languageSettings)
                 .onChange(of: languageSettings.selection) {
                     model.setLocalizationLocale(languageSettings.locale)
                     notificationCoordinator.setLocale(languageSettings.locale)
                 }
         } label: {
+            let counts = menuBarCounts
             StatusMenuLabel(
-                counts: menuBarCounts,
-                accessibilityText: menuBarAccessibilityLabel
+                counts: counts,
+                accessibilityText: menuBarAccessibilityLabel(for: counts),
+                pulse: menuBarPulse,
+                palette: panelColors.palette
             )
         }
         .menuBarExtraStyle(.window)
@@ -78,8 +88,10 @@ struct IssueLightApp: App {
                 model: model,
                 languageSettings: languageSettings,
                 notificationCoordinator: notificationCoordinator,
-                updateController: updateController
+                updateController: updateController,
+                panelColors: panelColors
             )
+                .background(SettingsWindowConfigurator())
                 .appLanguageEnvironment(languageSettings)
                 .onChange(of: languageSettings.selection) {
                     model.setLocalizationLocale(languageSettings.locale)
@@ -96,7 +108,7 @@ struct IssueLightApp: App {
         MenuBarIssueCounts(model: model, filters: panelFilters)
     }
 
-    private var menuBarAccessibilityLabel: String {
+    private func menuBarAccessibilityLabel(for counts: MenuBarIssueCounts) -> String {
         if !model.hasConfiguredSource {
             return AppLocalization.string(
                 "IssueLight, keine Quelle konfiguriert",
@@ -109,8 +121,7 @@ struct IssueLightApp: App {
                 locale: languageSettings.locale
             )
         }
-        let count = menuBarCounts.attentionCount
-        let attention = IssueCountText.attention(count, locale: languageSettings.locale)
+        let attention = IssueCountText.attention(counts.attentionCount, locale: languageSettings.locale)
         if case .failed(let message) = model.refreshState {
             let failure = model.hasPartialRefreshFailure
                 ? AppLocalization.string("Aktualisierung teilweise fehlgeschlagen", locale: languageSettings.locale)

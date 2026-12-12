@@ -107,6 +107,7 @@ public final class Icinga2SnapshotLoader: @unchecked Sendable {
         "display_name",
         "downtime_depth",
         "enable_notifications",
+        "enable_flapping",
         "flapping",
         "last_check",
         "last_check_result",

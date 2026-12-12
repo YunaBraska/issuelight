@@ -22,7 +22,7 @@ a deployed Icinga Web instance.
 The same Compose project includes an isolated OpenSSH gateway on
 `127.0.0.1:2222`. Its key-only account may forward only to the fixture's HTTP
 and Icinga API endpoints. The live app tests use the real macOS OpenSSH client,
-verify successful HTTP and HTTPS APIs through SOCKS and loopback forwards,
+verify HTTP and HTTPS APIs through SOCKS and loopback forwards,
 cover every server-trust mode plus mTLS, and confirm that disabling a source
 closes its owned port. Host-key checking remains strict through a generated,
 isolated `known_hosts` file.
@@ -67,3 +67,8 @@ has a local plain-HTTP transport boundary for deployments that expose Icinga
 through an explicit HTTP reverse proxy. The matrix proves that the lab's private
 CA is rejected without an explicit trust decision. Host and service deep links
 are verified against the real Icinga Web interface.
+
+`api-test` runs the same live server checks on Linux in pull requests and before
+release. On macOS, `verify` also exercises the provider, Keychain, and native
+WebKit against the lab. The state fixture submits real check results for Soft
+State, Hard State, flapping, and disabled notifications.

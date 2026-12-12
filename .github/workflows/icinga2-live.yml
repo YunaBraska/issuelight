@@ -1,0 +1,44 @@
+name: Icinga 2 live compatibility
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/icinga2-live.yml"
+      - "integration/icinga2/**"
+      - "scripts/icinga2_lab.sh"
+      - "Packages/IssueLightCore/**"
+      - "IssueLight/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: icinga2-live-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start Icinga 2, Icinga DB Web, and OpenSSH
+        run: |
+          umask 077
+          {
+            printf 'ISSUELIGHT_ICINGA_BASIC_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+            printf 'ISSUELIGHT_ICINGA_FORBIDDEN_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+            printf 'ISSUELIGHT_ICINGA_PKCS12_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+            printf 'ISSUELIGHT_ICINGA_ARTIFACTS_DIR=%s\n' "$RUNNER_TEMP/icinga2-live"
+          } > integration/icinga2/.env.local
+          scripts/icinga2_lab.sh start
+      - name: Verify live API, web, and SSH matrix
+        run: scripts/icinga2_lab.sh api-test
+      - name: Remove the integration lab
+        if: always()
+        run: |
+          if [ -f integration/icinga2/.env.local ]; then
+            scripts/icinga2_lab.sh clean
+          fi

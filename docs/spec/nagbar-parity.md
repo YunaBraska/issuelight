@@ -27,7 +27,7 @@ remains a manual installed-app validation item.
 | Acknowledge, recheck, and downtime | Done | Implemented per provider capability | Icinga 2, Thruk, and Nagios Core expose all three commands. Checkmk exposes acknowledgement and downtime because its supported REST API has no recheck action. Every confirmed command refreshes its source. |
 | Open object in monitoring web UI | Done | Implemented for all built-in providers | A row click opens the provider-built object URL. Each source may override the provider default. |
 | SSH and RDP target actions | Done | Done | Keep them optional per source and use the operating system's registered URL handlers. |
-| SSH port forwarding | Partial | Done for API and reachability checks, plus HTTP web targets | Try direct first, then reuse one source-owned OpenSSH SOCKS5 session. API TLS keeps its original hostname. External-browser HTTPS remains direct-only because rewriting the hostname would invalidate certificate identity checks. |
+| SSH port forwarding | Partial | Done for API and web in direct downloads | Try direct access first. Browser-bound HTTP uses a loopback forward. HTTPS opens in a native WebKit window with the original host and system certificate verification. |
 | Native notifications | Done | Done | Disabled by default, explicit per-source severity policies, first-snapshot suppression, escalation detection, stable source summaries, recovery cleanup, and private banner content. |
 | Status change feedback | Done | Done | One short severity pulse follows a menu-bar change and respects Reduce Motion. |
 | Configurable refresh interval | Done | Partial | IssueLight owns one conservative refresh loop. A small preset choice is reasonable only if measured deployments need it. |
