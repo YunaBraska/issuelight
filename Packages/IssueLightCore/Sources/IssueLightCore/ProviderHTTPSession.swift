@@ -94,8 +94,15 @@ final class ProviderHTTPSession {
             if Task.isCancelled {
                 throw ProviderHTTPError.failure(.cancelled)
             }
+            let clientIdentity: SecIdentity? = if case .clientIdentity(let identity) = authentication {
+                identity
+            } else {
+                nil
+            }
             throw ProviderHTTPError.failure(
-                Self.failure(for: error, challengeFailure: delegate.challengeFailure)
+                Self.failure(
+                    for: error, challengeFailure: delegate.challengeFailure, clientIdentity: clientIdentity
+                )
             )
         }
     }
@@ -119,8 +126,29 @@ final class ProviderHTTPSession {
         }
     }
 
-    static func failure(for error: Error, challengeFailure: ConnectionFailure? = nil) -> ConnectionFailure {
+    static func failure(
+        for error: Error,
+        challengeFailure: ConnectionFailure? = nil,
+        clientIdentity: SecIdentity? = nil
+    ) -> ConnectionFailure {
         let code = (error as? URLError)?.code
+        if challengeFailure == .clientCertificateRejected, let clientIdentity {
+            switch code {
+            case .userCancelledAuthentication:
+                return .clientPrivateKeyApprovalRequired
+            case .secureConnectionFailed, .timedOut, .networkConnectionLost, .cancelled:
+                // CFNetwork can report denied Keychain access as a generic transport failure.
+                do {
+                    try ClientIdentitySigningAuthorization.requireNonInteractiveAccess(to: clientIdentity)
+                } catch KeychainIdentityCatalogError.interactionNotAllowed {
+                    return .clientPrivateKeyApprovalRequired
+                } catch {
+                    // Preserve the transport diagnostic when key access cannot be established.
+                }
+            default:
+                break
+            }
+        }
         if let challengeFailure {
             switch code {
             case .cancelled,
@@ -134,7 +162,7 @@ final class ProviderHTTPSession {
             }
         }
         switch code {
-        case .cancelled:
+        case .cancelled, .userCancelledAuthentication:
             return .cancelled
         case .serverCertificateHasBadDate,
              .serverCertificateUntrusted,

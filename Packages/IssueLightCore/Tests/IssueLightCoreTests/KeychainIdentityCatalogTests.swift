@@ -63,6 +63,34 @@ final class KeychainIdentityCatalogTests: XCTestCase {
         let descriptor = try XCTUnwrap(identities.first)
         let interactionBeforeResolution = try Self.keychainInteractionAllowed()
 
+        let identityForTLS = try await catalog.identity(id: descriptor.id, interaction: .allow)
+        let identity = try XCTUnwrap(identityForTLS)
+        let keyAccessFailureCodes: [URLError.Code] = [
+            .userCancelledAuthentication, .secureConnectionFailed, .timedOut, .networkConnectionLost, .cancelled,
+        ]
+        for code in keyAccessFailureCodes {
+            XCTAssertEqual(
+                ProviderHTTPSession.failure(
+                    for: URLError(code), challengeFailure: .clientCertificateRejected, clientIdentity: identity
+                ),
+                .clientPrivateKeyApprovalRequired
+            )
+        }
+        XCTAssertEqual(
+            ProviderHTTPSession.failure(for: URLError(.secureConnectionFailed), clientIdentity: identity),
+            .tls
+        )
+        XCTAssertEqual(
+            ProviderHTTPSession.failure(for: URLError(.serverCertificateUntrusted), clientIdentity: identity),
+            .serverTrust
+        )
+        XCTAssertEqual(
+            ProviderHTTPSession.failure(
+                for: URLError(.clientCertificateRejected), challengeFailure: .clientCertificateRejected, clientIdentity: identity
+            ),
+            .clientCertificateRejected
+        )
+
         do {
             _ = try await catalog.identity(id: descriptor.id, interaction: .fail)
             XCTFail("Expected protected private-key access to fail without interaction")

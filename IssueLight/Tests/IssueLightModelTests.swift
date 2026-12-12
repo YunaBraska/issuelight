@@ -1111,6 +1111,22 @@ final class IssueLightModelTests: XCTestCase {
         XCTAssertFalse(harness.model.canReviewBlockedServerCertificate)
     }
 
+    func testConnectionTestShowsPrivateKeyApprovalFailure() async throws {
+        let script = SnapshotScript()
+        let harness = try await makeHarness(sourceCount: 1, script: script)
+        await harness.model.load()
+        let sourceID = try XCTUnwrap(harness.model.selectedSourceID)
+        await script.enqueueConnectionResult(.failed(.clientPrivateKeyApprovalRequired), for: sourceID)
+
+        await harness.model.testConnection()
+
+        let message = "macOS benötigt deine Freigabe für den privaten Schlüssel. Öffne die Quelle und starte „Verbindung testen“."
+        XCTAssertEqual(harness.model.selectedConnectionStatus.api, .failed(message))
+        XCTAssertEqual(harness.model.activity, .failure(message))
+        XCTAssertEqual(harness.model.connectionAttempts.first?.outcome, message)
+        XCTAssertFalse(harness.model.canReviewBlockedServerCertificate)
+    }
+
     func testSelectingPinnedSourceLoadsReviewedFingerprint() async throws {
         let script = SnapshotScript()
         let fingerprint = String(repeating: "AA:", count: 31) + "AA"

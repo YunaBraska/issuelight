@@ -1999,6 +1999,8 @@ final class IssueLightModel: ObservableObject {
             return .failure(localized("TLS-Handshake fehlgeschlagen. Prüfe API-Adresse und Port."))
         case .failed(.clientCertificateRejected):
             return .failure(localized("Client-Zertifikat fehlt oder wurde abgelehnt."))
+        case .failed(.clientPrivateKeyApprovalRequired):
+            return .failure(accessMessage(for: .clientIdentityInteractionRequired))
         case .failed(.unreachable):
             return .failure(localized("Der Server ist nicht erreichbar."))
         case .failed(.clientCertificateNotAvailable):
@@ -2030,6 +2032,8 @@ final class IssueLightModel: ObservableObject {
             return localized("TLS-Handshake fehlgeschlagen. Prüfe API-Adresse und Port.")
         case .clientCertificateRejected:
             return localized("Client-Zertifikat fehlt oder wurde abgelehnt.")
+        case .clientPrivateKeyApprovalRequired:
+            return accessMessage(for: .clientIdentityInteractionRequired)
         case .unreachable:
             return localized("Der Server ist nicht erreichbar.")
         case .clientCertificateNotAvailable:

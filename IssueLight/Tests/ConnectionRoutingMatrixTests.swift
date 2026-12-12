@@ -373,6 +373,7 @@ final class ConnectionRoutingMatrixTests: XCTestCase {
             ("invalid configuration", .failed(.invalidConfiguration([.missingHost]))),
             ("unsupported trust", .failed(.unsupportedTrustConfiguration)),
             ("missing client certificate", .failed(.clientCertificateNotAvailable)),
+            ("private key approval required", .failed(.clientPrivateKeyApprovalRequired)),
             ("missing server certificate", .failed(.serverCertificateNotAvailable)),
             ("cancelled", .failed(.cancelled)),
             ("unreachable", .failed(.unreachable)),

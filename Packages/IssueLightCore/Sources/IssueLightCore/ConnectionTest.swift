@@ -5,6 +5,7 @@ public enum ConnectionFailure: Error, Equatable, Sendable {
     case invalidConfiguration([SourceValidationIssue])
     case unsupportedTrustConfiguration
     case clientCertificateNotAvailable
+    case clientPrivateKeyApprovalRequired
     case serverCertificateNotAvailable
     case cancelled
     case unreachable
