@@ -67,6 +67,7 @@ final class KeychainIdentityCatalogTests: XCTestCase {
         let identity = try XCTUnwrap(identityForTLS)
         let keyAccessFailureCodes: [URLError.Code] = [
             .userCancelledAuthentication, .secureConnectionFailed, .timedOut, .networkConnectionLost, .cancelled,
+            .clientCertificateRejected, .clientCertificateRequired,
         ]
         for code in keyAccessFailureCodes {
             XCTAssertEqual(
@@ -83,12 +84,6 @@ final class KeychainIdentityCatalogTests: XCTestCase {
         XCTAssertEqual(
             ProviderHTTPSession.failure(for: URLError(.serverCertificateUntrusted), clientIdentity: identity),
             .serverTrust
-        )
-        XCTAssertEqual(
-            ProviderHTTPSession.failure(
-                for: URLError(.clientCertificateRejected), challengeFailure: .clientCertificateRejected, clientIdentity: identity
-            ),
-            .clientCertificateRejected
         )
 
         do {
@@ -142,7 +137,13 @@ final class KeychainIdentityCatalogTests: XCTestCase {
         let descriptor = try XCTUnwrap(identities.first)
         let identity = try await catalog.identity(id: descriptor.id, interaction: .fail)
 
-        XCTAssertNotNil(identity)
+        XCTAssertEqual(
+            ProviderHTTPSession.failure(
+                for: URLError(.clientCertificateRejected), challengeFailure: .clientCertificateRejected,
+                clientIdentity: try XCTUnwrap(identity)
+            ),
+            .clientCertificateRejected
+        )
     }
 
     func testMalformedPKCS12DoesNotCreateAnIdentity() async throws {

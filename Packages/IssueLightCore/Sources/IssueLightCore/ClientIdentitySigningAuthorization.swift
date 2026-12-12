@@ -7,12 +7,7 @@ enum ClientIdentitySigningAuthorization {
             var privateKey: SecKey?
             let privateKeyStatus = SecIdentityCopyPrivateKey(identity, &privateKey)
             if privateKeyStatus != errSecSuccess {
-                switch privateKeyStatus {
-                case errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled:
-                    throw KeychainIdentityCatalogError.interactionNotAllowed
-                default:
-                    throw KeychainIdentityCatalogError.unexpectedStatus(privateKeyStatus)
-                }
+                throw keyAccessError(privateKeyStatus)
             }
             guard let privateKey else {
                 throw KeychainIdentityCatalogError.malformedKeychainResult
@@ -39,13 +34,20 @@ enum ClientIdentitySigningAuthorization {
                 let status = signingError
                     .map { OSStatus(CFErrorGetCode($0.takeRetainedValue())) }
                     ?? errSecAuthFailed
-                switch status {
-                case errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled:
-                    throw KeychainIdentityCatalogError.interactionNotAllowed
-                default:
-                    throw KeychainIdentityCatalogError.unexpectedStatus(status)
-                }
+                throw keyAccessError(status)
             }
+        }
+    }
+
+    private static func keyAccessError(_ status: OSStatus) -> KeychainIdentityCatalogError {
+        switch status {
+        case errSecInteractionNotAllowed, errSecInteractionRequired, errSecAuthFailed, errSecUserCanceled,
+             errAuthorizationDenied, errAuthorizationCanceled, errAuthorizationInteractionNotAllowed,
+             errAuthorizationInternal:
+            // A locked file-based Keychain can return errAuthorizationInternal from the signing call.
+            return .interactionNotAllowed
+        default:
+            return .unexpectedStatus(status)
         }
     }
 }

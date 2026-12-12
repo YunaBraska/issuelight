@@ -136,7 +136,8 @@ final class ProviderHTTPSession {
             switch code {
             case .userCancelledAuthentication:
                 return .clientPrivateKeyApprovalRequired
-            case .secureConnectionFailed, .timedOut, .networkConnectionLost, .cancelled:
+            case .secureConnectionFailed, .timedOut, .networkConnectionLost, .cancelled,
+                 .clientCertificateRejected, .clientCertificateRequired:
                 // CFNetwork can report denied Keychain access as a generic transport failure.
                 do {
                     try ClientIdentitySigningAuthorization.requireNonInteractiveAccess(to: clientIdentity)
