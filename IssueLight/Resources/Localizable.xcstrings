@@ -25099,6 +25099,52 @@
 }
     }
   },
+  "Menüfarben": { "localizations": {
+    "ar": { "stringUnit": { "state": "translated", "value": "ألوان القائمة" } },
+    "bn": { "stringUnit": { "state": "translated", "value": "মেনুর রং" } },
+    "de": { "stringUnit": { "state": "translated", "value": "Menüfarben" } },
+    "en": { "stringUnit": { "state": "translated", "value": "Menu colors" } },
+    "es": { "stringUnit": { "state": "translated", "value": "Colores del menú" } },
+    "fr": { "stringUnit": { "state": "translated", "value": "Couleurs du menu" } },
+    "ha": { "stringUnit": { "state": "translated", "value": "Launukan menu" } },
+    "hi": { "stringUnit": { "state": "translated", "value": "मेनू के रंग" } },
+    "id": { "stringUnit": { "state": "translated", "value": "Warna menu" } },
+    "ja": { "stringUnit": { "state": "translated", "value": "メニューの色" } },
+    "mr": { "stringUnit": { "state": "translated", "value": "मेनूचे रंग" } },
+    "pcm": { "stringUnit": { "state": "translated", "value": "Menu colours" } },
+    "pt": { "stringUnit": { "state": "translated", "value": "Cores do menu" } },
+    "ru": { "stringUnit": { "state": "translated", "value": "Цвета меню" } },
+    "sv": { "stringUnit": { "state": "translated", "value": "Menyfärger" } },
+    "sw": { "stringUnit": { "state": "translated", "value": "Rangi za menyu" } },
+    "te": { "stringUnit": { "state": "translated", "value": "మెనూ రంగులు" } },
+    "tr": { "stringUnit": { "state": "translated", "value": "Menü renkleri" } },
+    "ur": { "stringUnit": { "state": "translated", "value": "مینو کے رنگ" } },
+    "vi": { "stringUnit": { "state": "translated", "value": "Màu menu" } },
+    "zh-Hans": { "stringUnit": { "state": "translated", "value": "菜单颜色" } }
+  } },
+  "Standardfarben wiederherstellen": { "localizations": {
+    "ar": { "stringUnit": { "state": "translated", "value": "استعادة الألوان الافتراضية" } },
+    "bn": { "stringUnit": { "state": "translated", "value": "ডিফল্ট রং ফিরিয়ে আনুন" } },
+    "de": { "stringUnit": { "state": "translated", "value": "Standardfarben wiederherstellen" } },
+    "en": { "stringUnit": { "state": "translated", "value": "Restore Default Colors" } },
+    "es": { "stringUnit": { "state": "translated", "value": "Restaurar colores predeterminados" } },
+    "fr": { "stringUnit": { "state": "translated", "value": "Rétablir les couleurs par défaut" } },
+    "ha": { "stringUnit": { "state": "translated", "value": "Maido da launukan asali" } },
+    "hi": { "stringUnit": { "state": "translated", "value": "डिफ़ॉल्ट रंग बहाल करें" } },
+    "id": { "stringUnit": { "state": "translated", "value": "Pulihkan warna bawaan" } },
+    "ja": { "stringUnit": { "state": "translated", "value": "デフォルトの色に戻す" } },
+    "mr": { "stringUnit": { "state": "translated", "value": "मूळ रंग परत आणा" } },
+    "pcm": { "stringUnit": { "state": "translated", "value": "Bring back di original colours" } },
+    "pt": { "stringUnit": { "state": "translated", "value": "Restaurar cores padrão" } },
+    "ru": { "stringUnit": { "state": "translated", "value": "Восстановить цвета по умолчанию" } },
+    "sv": { "stringUnit": { "state": "translated", "value": "Återställ standardfärger" } },
+    "sw": { "stringUnit": { "state": "translated", "value": "Rejesha rangi chaguomsingi" } },
+    "te": { "stringUnit": { "state": "translated", "value": "డిఫాల్ట్ రంగులను పునరుద్ధరించండి" } },
+    "tr": { "stringUnit": { "state": "translated", "value": "Varsayılan renkleri geri yükle" } },
+    "ur": { "stringUnit": { "state": "translated", "value": "پہلے سے طے شدہ رنگ بحال کریں" } },
+    "vi": { "stringUnit": { "state": "translated", "value": "Khôi phục màu mặc định" } },
+    "zh-Hans": { "stringUnit": { "state": "translated", "value": "恢复默认颜色" } }
+  } },
   "Filter zurücksetzen": {
     "localizations": {
 "de": {

@@ -14,6 +14,7 @@ struct IssueLightSettingsView: View {
     @ObservedObject var languageSettings: AppLanguageSettings
     @ObservedObject var notificationCoordinator: IssueNotificationCoordinator
     @ObservedObject private var notificationPolicies: IssueNotificationPolicyStore
+    let panelColors: PanelColorSettings
     let updateController: AppUpdateController
     @Environment(\.locale) private var locale
     @State private var selection: Tab
@@ -23,12 +24,14 @@ struct IssueLightSettingsView: View {
         languageSettings: AppLanguageSettings,
         notificationCoordinator: IssueNotificationCoordinator,
         updateController: AppUpdateController,
+        panelColors: PanelColorSettings? = nil,
         initialSelection: Tab = .sources
     ) {
         self.model = model
         self.languageSettings = languageSettings
         self.notificationCoordinator = notificationCoordinator
         self.updateController = updateController
+        self.panelColors = panelColors ?? PanelColorSettings()
         _notificationPolicies = ObservedObject(wrappedValue: notificationCoordinator.policyStore)
         _selection = State(initialValue: initialSelection)
     }
@@ -54,7 +57,8 @@ struct IssueLightSettingsView: View {
 
             GeneralSettingsView(
                 languageSettings: languageSettings,
-                notificationCoordinator: notificationCoordinator
+                notificationCoordinator: notificationCoordinator,
+                panelColors: panelColors
             )
                 .tabItem {
                     Label {
@@ -82,13 +86,16 @@ struct IssueLightSettingsView: View {
             minHeight: 560,
             maxHeight: .infinity
         )
-        .background(SettingsWindowConfigurator())
     }
 }
 
 struct SettingsWindowConfigurator: NSViewRepresentable {
     func makeNSView(context: Context) -> SettingsWindowConfigurationView {
-        SettingsWindowConfigurationView()
+        let view = SettingsWindowConfigurationView()
+        view.windowOpenChanged = { isOpen in
+            NSApp.setActivationPolicy(isOpen ? .regular : .accessory)
+        }
+        return view
     }
 
     func updateNSView(_ view: SettingsWindowConfigurationView, context _: Context) {
@@ -97,22 +104,46 @@ struct SettingsWindowConfigurator: NSViewRepresentable {
 }
 
 final class SettingsWindowConfigurationView: NSView {
+    var windowOpenChanged: (Bool) -> Void = { _ in }
+    private var isWindowOpen = false
     private var deferredConfiguration: DispatchWorkItem?
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         deferredConfiguration?.cancel()
         deferredConfiguration = nil
+        if window !== newWindow {
+            NotificationCenter.default.removeObserver(self)
+            setWindowOpen(false)
+        }
         super.viewWillMove(toWindow: newWindow)
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        guard let window else { return }
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(windowBecameKey(_:)), name: NSWindow.didBecomeKeyNotification, object: window)
+        center.addObserver(self, selector: #selector(windowOcclusionChanged(_:)), name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        center.addObserver(self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: window)
+        setWindowOpen(window.isVisible || window.isMiniaturized)
         configureWindow()
         let workItem = DispatchWorkItem { [weak self] in
             self?.configureWindow()
         }
         deferredConfiguration = workItem
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: workItem)
+    }
+
+    @objc private func windowBecameKey(_ notification: Notification) { setWindowOpen(true) }
+    @objc private func windowOcclusionChanged(_ notification: Notification) {
+        if window?.occlusionState.contains(.visible) == true { setWindowOpen(true) }
+    }
+    @objc private func windowWillClose(_ notification: Notification) { setWindowOpen(false) }
+
+    private func setWindowOpen(_ isOpen: Bool) {
+        guard isWindowOpen != isOpen else { return }
+        isWindowOpen = isOpen
+        windowOpenChanged(isOpen)
     }
 
     func configureWindow() {
@@ -135,9 +166,73 @@ final class SettingsWindowConfigurationView: NSView {
 
 }
 
+struct PanelPalette: Equatable {
+    var overrides: [String: Int] = [:]
+
+    func color(for severity: MonitoringSeverity) -> Color {
+        if let rgb = overrides[Self.key(for: severity)], (0...0xFFFFFF).contains(rgb) {
+            return Color(
+                red: Double((rgb >> 16) & 255) / 255,
+                green: Double((rgb >> 8) & 255) / 255,
+                blue: Double(rgb & 255) / 255
+            )
+        }
+        switch severity {
+        case .critical: return .red
+        case .warning: return .yellow
+        case .unknown: return .purple
+        case .pending: return .gray
+        }
+    }
+
+    static func key(for severity: MonitoringSeverity) -> String {
+        switch severity {
+        case .critical: "critical"
+        case .warning: "warning"
+        case .unknown: "unknown"
+        case .pending: "pending"
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var panelPalette = PanelPalette()
+}
+
+@MainActor
+final class PanelColorSettings: ObservableObject {
+    @Published private(set) var palette: PanelPalette
+    private let defaults: UserDefaults
+    private static let key = "panel.colors"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        palette = PanelPalette(overrides: defaults.dictionary(forKey: Self.key) as? [String: Int] ?? [:])
+    }
+
+    func setColor(_ color: Color, for severity: MonitoringSeverity) {
+        guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return }
+        let components = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent]
+        guard components.allSatisfy(\.isFinite) else { return }
+        let packed = components.reduce(0) { partial, component in
+            (partial << 8) | Int((255 * min(1, max(0, component))).rounded())
+        }
+        let key = PanelPalette.key(for: severity)
+        guard palette.overrides[key] != packed else { return }
+        palette.overrides[key] = packed
+        defaults.set(palette.overrides, forKey: Self.key)
+    }
+
+    func reset() {
+        palette = PanelPalette()
+        defaults.removeObject(forKey: Self.key)
+    }
+}
+
 struct GeneralSettingsView: View {
     @ObservedObject var languageSettings: AppLanguageSettings
     @ObservedObject var notificationCoordinator: IssueNotificationCoordinator
+    @ObservedObject var panelColors: PanelColorSettings = PanelColorSettings()
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -182,6 +277,20 @@ struct GeneralSettingsView: View {
                 }
                 .accessibilityIdentifier("app-language-picker")
             }
+
+            Section {
+                colorPicker("Kritisch", severity: .critical)
+                colorPicker("Warnung", severity: .warning)
+                colorPicker("Unbekannt", severity: .unknown)
+                colorPicker("Ausstehend", severity: .pending)
+                Button(AppLocalization.string("Standardfarben wiederherstellen", locale: locale)) {
+                    panelColors.reset()
+                }
+                .disabled(panelColors.palette.overrides.isEmpty)
+                .accessibilityIdentifier("reset-panel-colors")
+            } header: {
+                Text(verbatim: AppLocalization.string("Menüfarben", locale: locale))
+            }
         }
         .formStyle(.grouped)
         .task { await notificationCoordinator.refreshAuthorizationStatus() }
@@ -189,6 +298,18 @@ struct GeneralSettingsView: View {
             Task { await notificationCoordinator.refreshAuthorizationStatus() }
         }
         .accessibilityIdentifier("general-settings")
+    }
+
+    private func colorPicker(_ label: LocalizedStringResource, severity: MonitoringSeverity) -> some View {
+        ColorPicker(
+            AppLocalization.string(label, locale: locale),
+            selection: Binding(
+                get: { panelColors.palette.color(for: severity) },
+                set: { panelColors.setColor($0, for: severity) }
+            ),
+            supportsOpacity: false
+        )
+        .accessibilityIdentifier("panel-color-\(PanelPalette.key(for: severity))")
     }
 }
 

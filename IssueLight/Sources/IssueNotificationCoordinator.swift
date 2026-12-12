@@ -112,10 +112,24 @@ struct IssueNotificationPlan: Equatable {
     let removesDeliveredSummary: Bool
 }
 
+enum IssueChanges {
+    static func severities(of issues: [MonitoringIssue]) -> [String: MonitoringSeverity] {
+        Dictionary(issues.map { ($0.id, $0.severity) }, uniquingKeysWith: max)
+    }
+
+    static func newOrEscalated(
+        _ issues: [MonitoringIssue], comparedTo previous: [String: MonitoringSeverity]
+    ) -> [MonitoringIssue] {
+        issues.filter { issue in
+            previous[issue.id].map { issue.severity > $0 } ?? true
+        }
+    }
+}
+
 struct IssueNotificationPlanner {
     private struct SourceState {
         var eligibleSeverities: [String: MonitoringSeverity]
-        var hasDeliveredSummary: Bool
+        var summarizedSeverities: [String: MonitoringSeverity] = [:]
         var policy: IssueNotificationPolicy
     }
 
@@ -128,51 +142,41 @@ struct IssueNotificationPlanner {
     ) -> IssueNotificationPlan {
         let identifier = Self.identifier(for: sourceID)
         if policy == .disabled {
-            let removesSummary = states.removeValue(forKey: sourceID)?.hasDeliveredSummary == true
+            let removesSummary = reset(sourceID: sourceID)
             return IssueNotificationPlan(summary: nil, removesDeliveredSummary: removesSummary)
         }
 
         let eligibleIssues = actionableIssues.filter { policy.includes($0.severity) }
-        let eligibleSeverities = Dictionary(
-            uniqueKeysWithValues: eligibleIssues.map { ($0.id, $0.severity) }
-        )
+        let eligibleSeverities = IssueChanges.severities(of: eligibleIssues)
         guard var state = states[sourceID] else {
             states[sourceID] = SourceState(
                 eligibleSeverities: eligibleSeverities,
-                hasDeliveredSummary: false,
                 policy: policy
             )
             return IssueNotificationPlan(summary: nil, removesDeliveredSummary: false)
         }
 
         if state.policy != policy {
-            let removesSummary = state.hasDeliveredSummary
+            let removesSummary = !state.summarizedSeverities.isEmpty
             states[sourceID] = SourceState(
                 eligibleSeverities: eligibleSeverities,
-                hasDeliveredSummary: false,
                 policy: policy
             )
             return IssueNotificationPlan(summary: nil, removesDeliveredSummary: removesSummary)
         }
 
-        let changedIssues = eligibleIssues.filter { issue in
-            guard let previousSeverity = state.eligibleSeverities[issue.id] else { return true }
-            return issue.severity > previousSeverity
-        }
+        let changedIssues = IssueChanges.newOrEscalated(eligibleIssues, comparedTo: state.eligibleSeverities)
         state.eligibleSeverities = eligibleSeverities
-        if eligibleIssues.isEmpty {
-            let removesSummary = state.hasDeliveredSummary
-            state.hasDeliveredSummary = false
+        guard let navigationIssue = changedIssues.min(by: Self.issueOrder) else {
+            let removesSummary = state.summarizedSeverities.contains { id, severity in
+                eligibleSeverities[id] != severity
+            }
+            if removesSummary { state.summarizedSeverities = [:] }
             states[sourceID] = state
             return IssueNotificationPlan(summary: nil, removesDeliveredSummary: removesSummary)
         }
 
-        guard let navigationIssue = changedIssues.min(by: Self.issueOrder) else {
-            states[sourceID] = state
-            return IssueNotificationPlan(summary: nil, removesDeliveredSummary: false)
-        }
-
-        state.hasDeliveredSummary = true
+        state.summarizedSeverities = IssueChanges.severities(of: changedIssues)
         states[sourceID] = state
         return IssueNotificationPlan(
             summary: IssueNotificationSummary(
@@ -186,14 +190,14 @@ struct IssueNotificationPlanner {
     }
 
     mutating func reset(sourceID: UUID) -> Bool {
-        states.removeValue(forKey: sourceID)?.hasDeliveredSummary == true
+        guard let removed = states.removeValue(forKey: sourceID) else { return false }
+        return !removed.summarizedSeverities.isEmpty
     }
 
     mutating func reconcile(sourceIDs: Set<UUID>) -> [String] {
         let removedSourceIDs = states.keys.filter { !sourceIDs.contains($0) }
         return removedSourceIDs.compactMap { sourceID in
-            let removesSummary = states.removeValue(forKey: sourceID)?.hasDeliveredSummary == true
-            return removesSummary ? Self.identifier(for: sourceID) : nil
+            reset(sourceID: sourceID) ? Self.identifier(for: sourceID) : nil
         }
     }
 

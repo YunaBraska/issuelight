@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import IssueLightCore
 import Security
@@ -97,8 +98,16 @@ final class IssueLightModel: ObservableObject {
         var id: UUID { source.id }
     }
 
+    enum MenuBarEvent {
+        case issues([MonitoringIssue])
+        case unavailableSource(UUID)
+    }
+
     struct ActionError: Equatable {
         let message: String
+        let sourceID: UUID
+        var issueID: String? = nil
+        var clearedByAPIRecovery = false
     }
 
     enum ConnectionEndpointState: Equatable {
@@ -113,6 +122,16 @@ final class IssueLightModel: ObservableObject {
     struct ConnectionStatus: Equatable {
         var api: ConnectionEndpointState = .notTested
         var web: ConnectionEndpointState = .notTested
+    }
+
+    private struct APIObservation {
+        let source: MonitoringSource
+        let state: ConnectionEndpointState
+    }
+
+    private struct FormScope: Equatable {
+        let source: MonitoringSource
+        let credentialRevision: Int
     }
 
     struct ConnectionAttempt: Equatable, Identifiable {
@@ -170,7 +189,9 @@ final class IssueLightModel: ObservableObject {
     }
     @Published var authenticationChoice = AuthenticationChoice.basic
     @Published var username = ""
-    @Published var credentialSecret = ""
+    @Published var credentialSecret = "" {
+        didSet { if oldValue != credentialSecret { credentialRevision += 1 } }
+    }
     @Published var selectedIdentityID = ""
     @Published var identities: [ClientIdentityDescriptor] = []
     @Published private(set) var identityLoadError: String?
@@ -190,17 +211,19 @@ final class IssueLightModel: ObservableObject {
     @Published var rdpActionEnabled = false
     @Published var rdpUsername = ""
     @Published var rdpPort = 3_389
-    @Published private(set) var activity = Activity.idle
-    @Published private(set) var isTestingConnection = false
+    @Published private var storedActivity = Activity.idle
     @Published private(set) var sources: [MonitoringSource] = []
     @Published private(set) var hasLoadedSources = false
     @Published private(set) var selectedSourceID: UUID?
     @Published private(set) var snapshots: [UUID: MonitoringSnapshot] = [:]
+    private let menuBarEventSubject = PassthroughSubject<MenuBarEvent, Never>()
+    var menuBarEvents: AnyPublisher<MenuBarEvent, Never> { menuBarEventSubject.eraseToAnyPublisher() }
     @Published private(set) var refreshStates: [UUID: RefreshState] = [:]
     @Published private(set) var activeActionIssueIDs: Set<String> = []
     @Published private(set) var actionError: ActionError?
-    @Published private(set) var connectionStatuses: [UUID: ConnectionStatus] = [:]
-    @Published private(set) var connectionAttempts: [ConnectionAttempt] = []
+    @Published private var apiObservations: [UUID: APIObservation] = [:]
+    @Published private var testStatus = ConnectionStatus()
+    @Published private var testAttempts: [ConnectionAttempt] = []
 
     private var sourceID = UUID()
     private let sourceStore: SourceStore?
@@ -217,8 +240,11 @@ final class IssueLightModel: ObservableObject {
     private var hasStarted = false
     private var refreshLoopTask: Task<Void, Never>?
     private var refreshTasks: [UUID: Task<Void, Never>] = [:]
-    private var connectionTestID: UUID?
-    private var connectionStatusSources: [UUID: MonitoringSource] = [:]
+    @Published private var connectionTestID: UUID?
+    private var activityScope: FormScope?
+    private var testScope: FormScope?
+    private var hasTestFeedback = false
+    private var credentialRevision = 0
     private var localizationLocale: Locale
 
     var hasConfiguredSource: Bool {
@@ -234,8 +260,50 @@ final class IssueLightModel: ObservableObject {
         return sources.first(where: { $0.id == selectedSourceID })
     }
 
+    private var formScope: FormScope {
+        FormScope(source: sourceConfiguration(), credentialRevision: credentialRevision)
+    }
+
+    var isTestingConnection: Bool { connectionTestID != nil }
+
+    private(set) var activity: Activity {
+        get {
+            if let activityScope, activityScope != formScope { return .idle }
+            return storedActivity
+        }
+        set {
+            switch newValue {
+            case .success, .failure: activityScope = formScope
+            case .idle, .working: activityScope = nil
+            }
+            hasTestFeedback = false
+            storedActivity = newValue
+        }
+    }
+
+    var connectionAttempts: [ConnectionAttempt] {
+        if isTestingConnection || testScope == formScope { return testAttempts }
+        return []
+    }
+
     var selectedConnectionStatus: ConnectionStatus {
-        connectionStatuses[sourceID] ?? ConnectionStatus()
+        if isTestingConnection { return testStatus }
+        let form = sourceConfiguration()
+        var status = ConnectionStatus()
+        if let observation = apiObservations[sourceID], credentialSecret.isEmpty,
+           isSourceEnabled, matchesAPI(form, observation.source) {
+            status.api = observation.state
+        }
+        if let testScope {
+            if testStatus.api != .notTested, testScope.credentialRevision == credentialRevision,
+               matchesAPI(form, testScope.source) {
+                status.api = testStatus.api
+            }
+            if matchesWeb(form, testScope.source) {
+                status.web = testStatus.web
+            }
+        }
+        return status
     }
 
     var isCreatingSource: Bool {
@@ -349,14 +417,8 @@ final class IssueLightModel: ObservableObject {
     }
 
     var canReviewBlockedServerCertificate: Bool {
-        guard isEndpointUsingTLS,
-              case .serverTrustBlocked = selectedConnectionStatus.api,
-              let testedSource = connectionStatusSources[sourceID],
-              testedSource.providerID == selectedProviderID,
-              let provider = providerRegistry.provider(for: selectedProviderID) else {
-            return false
-        }
-        return provider.endpointCandidates(from: endpoint).contains(testedSource.endpoint)
+        guard isEndpointUsingTLS, case .serverTrustBlocked = selectedConnectionStatus.api else { return false }
+        return true
     }
 
     var authenticationChoices: [AuthenticationChoice] {
@@ -466,13 +528,15 @@ final class IssueLightModel: ObservableObject {
         return IssueNavigationURL.rdp(for: issue, configuration: configuration)
     }
 
-    func reportMissingWebConfiguration() {
+    func reportMissingWebConfiguration(for issue: MonitoringIssue) {
         actionError = ActionError(
-            message: localized("Konfiguriere zuerst die Web-URL dieser Quelle.")
+            message: localized("Konfiguriere zuerst die Web-URL dieser Quelle."),
+            sourceID: issue.sourceID, issueID: issue.id
         )
     }
 
-    func reportExternalActionError(_ error: ExternalActionError) {
+    func reportExternalActionError(_ error: ExternalActionError, sourceID: UUID, issueID: String? = nil) {
+        guard sources.contains(where: { $0.id == sourceID && $0.isEnabled }) else { return }
         let message: String
         switch error {
         case .applicationUnavailable:
@@ -480,7 +544,7 @@ final class IssueLightModel: ObservableObject {
         case .tunnelCouldNotStart(let detail):
             message = localized("Der SSH-Tunnel konnte nicht gestartet werden: \(detail)")
         }
-        actionError = ActionError(message: message)
+        actionError = ActionError(message: message, sourceID: sourceID, issueID: issueID)
     }
 
     func dismissActionError() {
@@ -492,14 +556,16 @@ final class IssueLightModel: ObservableObject {
         actionError = nil
         guard let source = sources.first(where: { $0.id == issue.sourceID }), source.isEnabled else {
             actionError = ActionError(
-                message: localized("Die zugehörige Quelle ist nicht verfügbar.")
+                message: localized("Die zugehörige Quelle ist nicht verfügbar."),
+                sourceID: issue.sourceID, issueID: issue.id
             )
             return
         }
         guard let provider = providerRegistry.provider(for: source.providerID),
               provider.supportedActions(for: source).contains(action.kind) else {
             actionError = ActionError(
-                message: localized("Diese Aktion wird von der Quelle nicht unterstützt.")
+                message: localized("Diese Aktion wird von der Quelle nicht unterstützt."),
+                sourceID: issue.sourceID, issueID: issue.id
             )
             return
         }
@@ -512,11 +578,13 @@ final class IssueLightModel: ObservableObject {
         case .resolved(let resolvedAccess):
             access = resolvedAccess
         case .failed(let failure):
-            actionError = ActionError(message: accessMessage(for: failure))
+            actionError = ActionError(
+                message: accessMessage(for: failure), sourceID: source.id, issueID: issue.id, clearedByAPIRecovery: true
+            )
             return
         }
 
-        let (result, path) = await connectionCoordinator.performUsingBestAPIPath(
+        let (result, _) = await connectionCoordinator.performUsingBestAPIPath(
             source: source,
             access: access,
             operation: { routedSource, routedAccess in
@@ -532,17 +600,27 @@ final class IssueLightModel: ObservableObject {
                 return failure.requiresAlternativeNetworkPath
             }
         )
-        updateAPIConnectionStatus(for: source.id, result: result, path: path)
-        connectionStatusSources[source.id] = source
+        guard let current = sources.first(where: { $0.id == source.id }), current.isEnabled,
+              matchesAPI(current, source) else { return }
         switch result {
         case .completed:
             if let refreshTask = refresh(sourceID: source.id) {
                 await refreshTask.value
             }
         case .rejected(let message):
-            actionError = ActionError(message: message)
+            actionError = ActionError(message: message, sourceID: source.id, issueID: issue.id)
+        case .failed(.cancelled):
+            return
         case .failed(let failure):
-            actionError = ActionError(message: refreshMessage(for: failure))
+            let connectionFailure: Bool = switch failure {
+            case .unreachable, .tls, .serverTrust, .clientCertificateNotAvailable, .clientPrivateKeyApprovalRequired,
+                 .clientCertificateRejected, .serverCertificateNotAvailable: true
+            default: false
+            }
+            actionError = ActionError(
+                message: refreshMessage(for: failure), sourceID: source.id, issueID: issue.id,
+                clearedByAPIRecovery: connectionFailure
+            )
         }
     }
 
@@ -766,8 +844,7 @@ final class IssueLightModel: ObservableObject {
 
     func selectSource(id: UUID) async {
         guard let source = sources.first(where: { $0.id == id }) else { return }
-        connectionTestID = nil
-        isTestingConnection = false
+        resetConnectionTest()
         activity = .working(localized("Quelle wird geladen …"))
         selectedSourceID = source.id
         apply(source)
@@ -810,9 +887,7 @@ final class IssueLightModel: ObservableObject {
     }
 
     func beginAddingSource() {
-        connectionTestID = nil
-        isTestingConnection = false
-        connectionAttempts = []
+        resetConnectionTest()
         selectedSourceID = nil
         sourceID = UUID()
         name = ""
@@ -845,11 +920,11 @@ final class IssueLightModel: ObservableObject {
             return
         }
 
-        let testedSourceID = sourceID
-        connectionTestID = testedSourceID
-        isTestingConnection = true
-        connectionAttempts = []
-        connectionStatuses[testedSourceID] = ConnectionStatus(api: .checking, web: .checking)
+        let testID = UUID()
+        connectionTestID = testID
+        testScope = nil
+        testAttempts = []
+        testStatus = ConnectionStatus(api: .checking, web: .checking)
         activity = .working(localized("Verbindung wird geprüft …"))
 
         var finalSource: MonitoringSource?
@@ -858,9 +933,7 @@ final class IssueLightModel: ObservableObject {
 
         for (candidateIndex, candidate) in candidates.enumerated() {
             guard let source = sourceFromForm(endpointOverride: candidate) else {
-                connectionTestID = nil
-                isTestingConnection = false
-                connectionStatuses[testedSourceID] = ConnectionStatus()
+                resetConnectionTest()
                 return
             }
             finalSource = source
@@ -874,7 +947,7 @@ final class IssueLightModel: ObservableObject {
                     let detail = source.authentication.method == .apiKey
                         ? localized("Gib einen API-Schlüssel ein.")
                         : localized("Gib ein Passwort ein.")
-                    connectionAttempts.append(
+                    testAttempts.append(
                         ConnectionAttempt(
                             endpoint: candidate.absoluteString,
                             route: "—",
@@ -884,13 +957,10 @@ final class IssueLightModel: ObservableObject {
                     if candidateIndex < candidates.index(before: candidates.endIndex) {
                         continue
                     }
-                    let testedSource = await testWebConnection(for: source, provider: provider)
-                    guard connectionTestID == testedSourceID else { return }
-                    connectionTestID = nil
-                    isTestingConnection = false
-                    connectionStatuses[testedSourceID]?.api = .failed(detail)
-                    connectionStatusSources[testedSourceID] = testedSource
-                    activity = .failure(detail)
+                    testStatus.api = .failed(detail)
+                    await testWebConnection(for: source, provider: provider, testID: testID)
+                    guard connectionTestID == testID else { return }
+                    finishConnectionTest(.failure(detail))
                     return
                 }
             }
@@ -901,27 +971,24 @@ final class IssueLightModel: ObservableObject {
                 allowsStoredCredential: allowsStoredCredential,
                 keychainInteraction: .allow
             )
-            guard connectionTestID == testedSourceID else { return }
+            guard connectionTestID == testID else { return }
             let access: ProviderAccess
             switch accessResolution {
             case .resolved(let resolvedAccess):
                 access = resolvedAccess
             case .failed(let failure):
                 let detail = accessMessage(for: failure)
-                connectionAttempts.append(
+                testAttempts.append(
                     ConnectionAttempt(
                         endpoint: candidate.absoluteString,
                         route: "—",
                         outcome: detail
                     )
                 )
-                let testedSource = await testWebConnection(for: source, provider: provider)
-                guard connectionTestID == testedSourceID else { return }
-                connectionTestID = nil
-                isTestingConnection = false
-                connectionStatuses[testedSourceID]?.api = .failed(detail)
-                connectionStatusSources[testedSourceID] = testedSource
-                activity = .failure(detail)
+                testStatus.api = .failed(detail)
+                await testWebConnection(for: source, provider: provider, testID: testID)
+                guard connectionTestID == testID else { return }
+                finishConnectionTest(.failure(detail))
                 return
             }
 
@@ -937,17 +1004,14 @@ final class IssueLightModel: ObservableObject {
                     return failure.requiresAlternativeNetworkPath
                 }
             )
-            guard connectionTestID == testedSourceID else { return }
+            guard connectionTestID == testID else { return }
             finalResult = result
             finalPath = path
-            connectionAttempts.append(connectionAttempt(for: source, result: result, path: path))
+            testAttempts.append(connectionAttempt(for: source, result: result, path: path))
 
             if result == .failed(.cancelled) || Task.isCancelled {
-                connectionStatuses[testedSourceID] = ConnectionStatus()
-                connectionStatusSources[testedSourceID] = nil
-                connectionTestID = nil
-                isTestingConnection = false
-                activity = message(for: .failed(.cancelled))
+                resetConnectionTest()
+                finishConnectionTest(message(for: .failed(.cancelled)))
                 return
             }
             if result == .connected {
@@ -967,13 +1031,14 @@ final class IssueLightModel: ObservableObject {
                 case .disabled:
                     serverTrustChoice = .disabled
                 }
-                updateAPIConnectionStatus(for: testedSourceID, result: result, path: path)
-                let testedSource = await testWebConnection(for: source, provider: provider)
-                guard connectionTestID == testedSourceID else { return }
-                connectionStatusSources[testedSourceID] = testedSource
-                connectionTestID = nil
-                isTestingConnection = false
-                activity = message(for: result)
+                testStatus.api = connectionState(for: path)
+                await testWebConnection(for: source, provider: provider, testID: testID)
+                guard connectionTestID == testID else { return }
+                finishConnectionTest(message(for: result))
+                if let saved = selectedSource, saved.isEnabled, credentialSecret.isEmpty,
+                   matchesAPI(saved, source), case .failed = refreshStates[saved.id] {
+                    refresh(sourceID: saved.id)
+                }
                 return
             }
             if !shouldTryNextEndpointCandidate(after: result) {
@@ -982,18 +1047,16 @@ final class IssueLightModel: ObservableObject {
         }
 
         guard let finalSource else {
-            connectionStatuses[testedSourceID] = ConnectionStatus()
-            connectionTestID = nil
-            isTestingConnection = false
+            resetConnectionTest()
             return
         }
-        updateAPIConnectionStatus(for: testedSourceID, result: finalResult, path: finalPath)
-        let testedSource = await testWebConnection(for: finalSource, provider: provider)
-        guard connectionTestID == testedSourceID else { return }
-        connectionStatusSources[testedSourceID] = testedSource
-        connectionTestID = nil
-        isTestingConnection = false
-        activity = message(for: finalResult)
+        switch finalResult {
+        case .connected: testStatus.api = connectionState(for: finalPath)
+        case .failed(let failure): testStatus.api = connectionFailureState(failure)
+        }
+        await testWebConnection(for: finalSource, provider: provider, testID: testID)
+        guard connectionTestID == testID else { return }
+        finishConnectionTest(message(for: finalResult))
     }
 
     @discardableResult
@@ -1021,7 +1084,9 @@ final class IssueLightModel: ObservableObject {
         }
 
         refreshTasks[sourceID]?.cancel()
-        refreshStates[sourceID] = .refreshing
+        if refreshStates[sourceID] == nil || refreshStates[sourceID] == .disabled {
+            refreshStates[sourceID] = .refreshing
+        }
         let task = Task { [weak self] in
             guard let self else { return }
             await self.performRefresh(source: source)
@@ -1090,11 +1155,10 @@ final class IssueLightModel: ObservableObject {
             refreshTasks[source.id] = nil
             if connectionChanged {
                 snapshots[source.id] = nil
-                if connectionStatusSources[source.id] != source {
-                    connectionStatuses[source.id] = nil
-                    connectionStatusSources[source.id] = nil
-                }
+                apiObservations[source.id] = nil
+                refreshStates[source.id] = nil
             }
+            if (connectionChanged || !source.isEnabled), actionError?.sourceID == source.id { dismissActionError() }
             sources = persistedSources
             connectionCoordinator.reconcileSources(sources)
             selectedSourceID = source.id
@@ -1187,8 +1251,8 @@ final class IssueLightModel: ObservableObject {
         refreshTasks[source.id] = nil
         snapshots[source.id] = nil
         refreshStates[source.id] = nil
-        connectionStatuses[source.id] = nil
-        connectionStatusSources[source.id] = nil
+        apiObservations[source.id] = nil
+        if actionError?.sourceID == source.id { dismissActionError() }
         connectionCoordinator.stop(sourceID: source.id)
         sources = persistedSources
         connectionCoordinator.reconcileSources(sources)
@@ -1424,6 +1488,21 @@ final class IssueLightModel: ObservableObject {
         endpointOverride: URL? = nil,
         requiresValidConfiguration: Bool = true
     ) -> MonitoringSource? {
+        var source = sourceConfiguration(endpointOverride: endpointOverride)
+        guard let provider = providerRegistry.provider(for: selectedProviderID) else {
+            activity = .failure(localized("Der ausgewählte Monitoring-Typ ist nicht verfügbar."))
+            return nil
+        }
+        let issues = provider.validate(source)
+        guard issues.isEmpty || !requiresValidConfiguration else {
+            activity = .failure(validationMessage(issues))
+            return nil
+        }
+        if !issues.isEmpty { source.isEnabled = false }
+        return source
+    }
+
+    private func sourceConfiguration(endpointOverride: URL? = nil) -> MonitoringSource {
         let endpointValue = urlInputWithoutEmbeddedCredentials(
             endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
         )
@@ -1450,7 +1529,7 @@ final class IssueLightModel: ObservableObject {
         }
 
         let serverTrust: ServerTrustConfiguration
-        if url.scheme?.lowercased() != "https" {
+        if !(url.scheme.map { $0.lowercased() == "https" } ?? isEndpointUsingTLS) {
             serverTrust = .system
         } else {
             switch serverTrustChoice {
@@ -1496,18 +1575,6 @@ final class IssueLightModel: ObservableObject {
                     ? navigationRemoteAccessConfiguration()
                     : nil
             )
-        }
-        guard let provider = providerRegistry.provider(for: selectedProviderID) else {
-            activity = .failure(localized("Der ausgewählte Monitoring-Typ ist nicht verfügbar."))
-            return nil
-        }
-        let issues = provider.validate(source)
-        guard issues.isEmpty || !requiresValidConfiguration else {
-            activity = .failure(validationMessage(issues))
-            return nil
-        }
-        if !issues.isEmpty {
-            source.isEnabled = false
         }
         return source
     }
@@ -1571,9 +1638,7 @@ final class IssueLightModel: ObservableObject {
         guard !Task.isCancelled else { return }
         guard let provider = providerRegistry.provider(for: source.providerID) else {
             let message = localized("Der konfigurierte Monitoring-Typ ist nicht verfügbar.")
-            refreshStates[source.id] = .failed(message)
-            connectionStatuses[source.id, default: ConnectionStatus()].api = .failed(message)
-            connectionStatusSources[source.id] = source
+            recordRefreshFailure(message, state: .failed(message), for: source)
             return
         }
         let accessResolution = await accessResolver.resolve(source: source)
@@ -1584,9 +1649,8 @@ final class IssueLightModel: ObservableObject {
             access = resolvedAccess
         case .failed(let failure):
             let message = accessMessage(for: failure)
-            refreshStates[source.id] = .failed(message)
-            connectionStatuses[source.id, default: ConnectionStatus()].api = .failed(message)
-            connectionStatusSources[source.id] = source
+            recordRefreshFailure(message, state: .failed(message), for: source)
+            await recheckFailedWebStatus(for: source, provider: provider)
             return
         }
         let (result, path) = await connectionCoordinator.performUsingBestAPIPath(
@@ -1602,21 +1666,40 @@ final class IssueLightModel: ObservableObject {
         )
 
         guard !Task.isCancelled else { return }
-        updateAPIConnectionStatus(for: source.id, result: result, path: path)
-        connectionStatusSources[source.id] = source
         switch result {
         case .loaded(let loadedSnapshot):
+            recordAPI(connectionState(for: path), for: source)
+            let previous = snapshots[source.id]
             snapshots[source.id] = loadedSnapshot
             refreshStates[source.id] = .current
+            if let error = actionError, error.sourceID == source.id,
+               error.clearedByAPIRecovery || error.issueID.map({ id in
+                   !loadedSnapshot.issues.contains { $0.id == id }
+               }) == true {
+                dismissActionError()
+            }
+            if let previous {
+                let severities = IssueChanges.severities(of: previous.actionableIssues)
+                let changed = IssueChanges.newOrEscalated(loadedSnapshot.actionableIssues, comparedTo: severities)
+                    .filter { $0.severity != .pending }
+                if !changed.isEmpty { menuBarEventSubject.send(.issues(changed)) }
+            }
         case .failed(.cancelled):
             return
         case .failed(let failure):
-            refreshStates[source.id] = .failed(refreshMessage(for: failure))
+            recordRefreshFailure(refreshMessage(for: failure), state: connectionFailureState(failure), for: source)
         }
+        await recheckFailedWebStatus(for: source, provider: provider)
+    }
+
+    private func recordRefreshFailure(_ message: String, state: ConnectionEndpointState, for source: MonitoringSource) {
+        let isFirstFailure: Bool = if case .failed = refreshStates[source.id] { false } else { true }
+        recordAPI(state, for: source)
+        refreshStates[source.id] = .failed(message)
+        if isFirstFailure { menuBarEventSubject.send(.unavailableSource(source.id)) }
     }
 
     private func apply(_ source: MonitoringSource) {
-        connectionAttempts = []
         sourceID = source.id
         name = source.name
         endpoint = source.editableEndpoint
@@ -1805,29 +1888,28 @@ final class IssueLightModel: ObservableObject {
 
     private func testWebConnection(
         for source: MonitoringSource,
-        provider: any MonitoringProvider
-    ) async -> MonitoringSource {
+        provider: any MonitoringProvider,
+        testID: UUID
+    ) async {
         guard var url = source.web?.baseURL ?? provider.defaultWebBaseURL(for: source) else {
-            connectionStatuses[source.id]?.web = .failed(
+            testStatus.web = .failed(
                 localized("Konfiguriere zuerst die Web-URL dieser Quelle.")
             )
-            return source
+            return
         }
         let path = await connectionCoordinator.checkWeb(source: source, url: url)
-        guard connectionTestID == source.id else { return source }
-        var testedSource = source
+        guard connectionTestID == testID else { return }
         if case .direct = path,
            let detectedURL = await provider.detectedWebBaseURL(for: source) {
-            guard connectionTestID == source.id else { return source }
+            guard connectionTestID == testID else { return }
             url = detectedURL
-            testedSource.web = MonitoringWebConfiguration(baseURL: detectedURL)
             webURL = detectedURL.absoluteString
         }
-        guard connectionTestID == source.id else { return source }
-        connectionStatuses[source.id]?.web = connectionState(for: path)
+        guard connectionTestID == testID else { return }
+        testStatus.web = connectionState(for: path)
         switch path {
         case .direct:
-            connectionAttempts.append(
+            testAttempts.append(
                 ConnectionAttempt(
                     endpoint: url.absoluteString,
                     route: "Web · \(localized("Direkt"))",
@@ -1835,11 +1917,11 @@ final class IssueLightModel: ObservableObject {
                 )
             )
         case .ssh:
-            connectionAttempts.append(
+            testAttempts.append(
                 ConnectionAttempt(endpoint: url.absoluteString, route: "Web · SSH", outcome: "OK")
             )
         case .unavailable:
-            connectionAttempts.append(
+            testAttempts.append(
                 ConnectionAttempt(
                     endpoint: url.absoluteString,
                     route: "Web",
@@ -1847,52 +1929,57 @@ final class IssueLightModel: ObservableObject {
                 )
             )
         }
-        return testedSource
     }
 
-    private func updateAPIConnectionStatus(
-        for sourceID: UUID,
-        result: ConnectionTestResult,
-        path: AutomaticConnectionPath
-    ) {
-        switch result {
-        case .connected:
-            connectionStatuses[sourceID, default: ConnectionStatus()].api = connectionState(for: path)
-        case .failed(.cancelled):
-            break
-        case .failed(let failure):
-            connectionStatuses[sourceID, default: ConnectionStatus()].api = connectionFailureState(failure)
-        }
+    private func resetConnectionTest() {
+        connectionTestID = nil
+        testScope = nil
+        testAttempts = []
+        testStatus = ConnectionStatus()
     }
 
-    private func updateAPIConnectionStatus(
-        for sourceID: UUID,
-        result: SnapshotLoadResult,
-        path: AutomaticConnectionPath
-    ) {
-        switch result {
-        case .loaded:
-            connectionStatuses[sourceID, default: ConnectionStatus()].api = connectionState(for: path)
-        case .failed(.cancelled):
-            break
-        case .failed(let failure):
-            connectionStatuses[sourceID, default: ConnectionStatus()].api = connectionFailureState(failure)
-        }
+    private func finishConnectionTest(_ feedback: Activity) {
+        testScope = formScope
+        connectionTestID = nil
+        activity = feedback
+        hasTestFeedback = true
     }
 
-    private func updateAPIConnectionStatus(
-        for sourceID: UUID,
-        result: MonitoringActionResult,
-        path: AutomaticConnectionPath
-    ) {
-        switch result {
-        case .completed, .rejected:
-            connectionStatuses[sourceID, default: ConnectionStatus()].api = connectionState(for: path)
-        case .failed(.cancelled):
-            break
-        case .failed(let failure):
-            connectionStatuses[sourceID, default: ConnectionStatus()].api = connectionFailureState(failure)
-        }
+    private func recordAPI(_ state: ConnectionEndpointState, for source: MonitoringSource) {
+        apiObservations[source.id] = APIObservation(source: source, state: state)
+        let isReachable = state == .direct || state == .ssh
+        guard !isTestingConnection, let testScope, credentialSecret.isEmpty,
+              testScope.credentialRevision == credentialRevision,
+              matchesAPI(testScope.source, source), isReachable || testStatus.api != state else { return }
+        testStatus.api = .notTested
+        testAttempts = []
+        if hasTestFeedback { activity = .idle }
+    }
+
+    private func recheckFailedWebStatus(for source: MonitoringSource, provider: any MonitoringProvider) async {
+        guard !isTestingConnection, case .failed = testStatus.web, let testScope,
+              matchesWeb(source, testScope.source), matchesWeb(sourceConfiguration(), testScope.source),
+              let url = source.web?.baseURL ?? provider.defaultWebBaseURL(for: source) else { return }
+        let path = await connectionCoordinator.checkWeb(source: source, url: url)
+        guard !Task.isCancelled, self.testScope == testScope, case .failed = testStatus.web else { return }
+        if case .unavailable = path { return }
+        testStatus.web = connectionState(for: path)
+        testAttempts = []
+    }
+
+    private func matchesAPI(_ lhs: MonitoringSource, _ rhs: MonitoringSource) -> Bool {
+        lhs.id == rhs.id && lhs.providerID == rhs.providerID
+            && lhs.endpoint == rhs.endpoint && lhs.authentication == rhs.authentication
+            && lhs.serverTrust == rhs.serverTrust
+            && resolvedSSHTunnelConfiguration(for: lhs) == resolvedSSHTunnelConfiguration(for: rhs)
+    }
+
+    private func matchesWeb(_ lhs: MonitoringSource, _ rhs: MonitoringSource) -> Bool {
+        guard lhs.id == rhs.id, lhs.providerID == rhs.providerID,
+              let provider = providerRegistry.provider(for: lhs.providerID) else { return false }
+        return (lhs.web?.baseURL ?? provider.defaultWebBaseURL(for: lhs))
+            == (rhs.web?.baseURL ?? provider.defaultWebBaseURL(for: rhs))
+            && resolvedSSHTunnelConfiguration(for: lhs) == resolvedSSHTunnelConfiguration(for: rhs)
     }
 
     private func connectionFailureState(

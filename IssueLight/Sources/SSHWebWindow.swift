@@ -127,16 +127,20 @@ final class SSHWebWindow: NSWindowController, NSWindowDelegate, WKNavigationDele
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard navigation == self.navigation else { return }
         activity.stopAnimation(nil)
+        recovery.isHidden = true
+        webView.isHidden = false
         updateTitle(for: webView.url)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
-        guard navigation == self.navigation || self.navigation == nil else { return }
+        guard navigation == self.navigation else { return }
         showFailure(error)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+        guard navigation == self.navigation else { return }
         showFailure(error)
     }
 

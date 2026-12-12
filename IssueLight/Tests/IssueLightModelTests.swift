@@ -232,6 +232,165 @@ final class IssueLightModelTests: XCTestCase {
         XCTAssertEqual(harness.model.activeActionIssueIDs, [])
     }
 
+    func testRecoveryClearsTheSourceErrorAndTheManualConnectionFailure() async throws {
+        let script = SnapshotScript()
+        let harness = try await makeHarness(
+            sourceCount: 1, script: script,
+            connectionCoordinator: AutomaticConnectionCoordinator { _, _, _ in true }
+        )
+        await harness.model.load()
+        let source = harness.sources[0]
+        await script.enqueueConnectionResult(.failed(.authentication), for: source.id)
+        await script.enqueue(.result(.failed(.unreachable)), for: source.id)
+        await harness.model.testConnection()
+        await harness.model.refresh(sourceID: source.id)?.value
+        XCTAssertFalse(harness.model.failedSources.isEmpty)
+
+        await script.enqueue(.waitForCancellation, for: source.id)
+        let retry = try XCTUnwrap(harness.model.refresh(sourceID: source.id))
+        try await waitForLoads(2, sourceID: source.id, script: script)
+        XCTAssertFalse(harness.model.failedSources.isEmpty)
+
+        await script.enqueue(.result(.loaded(snapshot(source: source, observedAt: 1, summary: "Live"))), for: source.id)
+        await harness.model.refresh(sourceID: source.id)?.value
+        await retry.value
+
+        XCTAssertTrue(harness.model.failedSources.isEmpty)
+        XCTAssertEqual(harness.model.selectedConnectionStatus.api, .direct)
+        XCTAssertEqual(harness.model.activity, .idle)
+        XCTAssertTrue(harness.model.connectionAttempts.isEmpty)
+    }
+
+    func testEditingOnlyTheWebURLHidesItsPreviousResultAndKeepsTheAPIResult() async throws {
+        let harness = try await makeHarness(
+            sourceCount: 1, script: SnapshotScript(),
+            connectionCoordinator: AutomaticConnectionCoordinator { _, _, _ in true }
+        )
+        await harness.model.load()
+        await harness.model.testConnection()
+        XCTAssertEqual(harness.model.selectedConnectionStatus.web, .direct)
+
+        harness.model.webURL = "https://different.example.test/web"
+
+        XCTAssertEqual(harness.model.selectedConnectionStatus.api, .direct)
+        XCTAssertEqual(harness.model.selectedConnectionStatus.web, .notTested)
+        XCTAssertTrue(harness.model.connectionAttempts.isEmpty)
+    }
+
+    func testSavedSourceRecoveryDoesNotClearAnUnrelatedDraftFailure() async throws {
+        let script = SnapshotScript()
+        let harness = try await makeHarness(
+            sourceCount: 1, script: script,
+            connectionCoordinator: AutomaticConnectionCoordinator { _, _, _ in true }
+        )
+        await harness.model.load()
+        let source = harness.sources[0]
+        harness.model.endpoint = "https://different.example.test:5665"
+        harness.model.credentialSecret = "draft-password"
+        await script.enqueueConnectionResult(.failed(.authentication), for: source.id)
+        await harness.model.testConnection()
+        let failure = harness.model.activity
+        await script.enqueue(.result(.loaded(snapshot(source: source, observedAt: 1, summary: "Live"))), for: source.id)
+        await harness.model.refresh(sourceID: source.id)?.value
+
+        XCTAssertEqual(harness.model.activity, failure)
+        XCTAssertEqual(harness.model.selectedConnectionStatus.api, .failed("Die Anmeldung wurde abgelehnt."))
+        harness.model.credentialSecret = "replacement-password"
+        XCTAssertEqual(harness.model.selectedConnectionStatus.api, .notTested)
+        XCTAssertEqual(harness.model.activity, .idle)
+    }
+
+    func testPreviouslyFailedWebStatusRecoversWhileAPIIsStillFailing() async throws {
+        let script = SnapshotScript()
+        var webReachable = false
+        let coordinator = AutomaticConnectionCoordinator(
+            tunnelManager: SSHTunnelManager(additionalArguments: ["-F", "/dev/null", "-o", "ProxyCommand=false"]),
+            canConnect: { _, _, _ in webReachable }
+        )
+        let harness = try await makeHarness(sourceCount: 1, script: script, connectionCoordinator: coordinator)
+        await harness.model.load()
+        let source = harness.sources[0]
+        await harness.model.testConnection()
+        XCTAssertEqual(harness.model.selectedConnectionStatus.web, .failed("Der Server ist nicht erreichbar."))
+
+        webReachable = true
+        await script.enqueue(.result(.failed(.authentication)), for: source.id)
+        await harness.model.refresh(sourceID: source.id)?.value
+
+        XCTAssertEqual(harness.model.selectedConnectionStatus.web, .direct)
+        XCTAssertEqual(harness.model.selectedConnectionStatus.api, .failed("Die Anmeldung wurde abgelehnt."))
+        XCTAssertTrue(harness.model.connectionAttempts.isEmpty)
+    }
+
+    func testActionRejectionRemainsWhileIssueIsOpenAndClearsWhenItRecovers() async throws {
+        let script = SnapshotScript()
+        let harness = try await makeHarness(sourceCount: 1, script: script)
+        let source = harness.sources[0]
+        let open = snapshot(source: source, observedAt: 1, summary: "Offline")
+        await harness.model.load()
+        await script.enqueue(.result(.loaded(open)), for: source.id)
+        await harness.model.refresh(sourceID: source.id)?.value
+        await script.enqueueActionResult(.rejected("Operator access required"), for: source.id)
+        await harness.model.perform(.recheck, on: try XCTUnwrap(open.issues.first))
+        XCTAssertEqual(harness.model.actionError?.message, "Operator access required")
+
+        await script.enqueue(.result(.loaded(open)), for: source.id)
+        await harness.model.refresh(sourceID: source.id)?.value
+        XCTAssertEqual(harness.model.actionError?.message, "Operator access required")
+
+        await script.enqueue(.result(.loaded(MonitoringSnapshot(sourceID: source.id, observedAt: Date(), issues: []))), for: source.id)
+        await harness.model.refresh(sourceID: source.id)?.value
+        XCTAssertNil(harness.model.actionError)
+    }
+
+    func testMenuBarPulseUsesTheNewSeverityAndFadesWithAnOlderCriticalIssueStillOpen() async throws {
+        let script = SnapshotScript()
+        let harness = try await makeHarness(sourceCount: 1, script: script)
+        let source = harness.sources[0]
+        let critical = snapshot(source: source, observedAt: 1, summary: "Existing critical").issues[0]
+        let warning = MonitoringIssue(
+            sourceID: source.id, nativeID: "warn-service", kind: .service, hostName: "host-2",
+            serviceName: "Disk", displayName: "Disk", severity: .warning, summary: "New warning",
+            isAcknowledged: false, isInDowntime: false
+        )
+        let suite = "IssueLight.Pulse.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let pulse = MenuBarPulse()
+        let filters = PanelFilterSettings(defaults: defaults)
+        pulse.observe(harness.model, filters: filters, reduceMotion: { false })
+        let reducedMotionPulse = MenuBarPulse()
+        reducedMotionPulse.observe(harness.model, filters: filters, reduceMotion: { true })
+        await harness.model.load()
+        await script.enqueue(.result(.loaded(MonitoringSnapshot(
+            sourceID: source.id, observedAt: Date(), issues: [critical]
+        ))), for: source.id)
+        await harness.model.refresh(sourceID: source.id)?.value
+        XCTAssertNil(pulse.frame)
+
+        let withWarning = MonitoringSnapshot(sourceID: source.id, observedAt: Date(), issues: [critical, warning])
+        await script.enqueue(.result(.loaded(withWarning)), for: source.id)
+        await harness.model.refresh(sourceID: source.id)?.value
+        let peak = try XCTUnwrap(pulse.frame)
+        XCTAssertEqual(peak.severity, .warning)
+        XCTAssertEqual(reducedMotionPulse.frame, peak)
+        for _ in 0..<100 where pulse.frame == peak {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let fading = try XCTUnwrap(pulse.frame)
+        XCTAssertLessThan(fading.opacity, peak.opacity)
+        XCTAssertEqual(reducedMotionPulse.frame, peak)
+
+        await script.enqueue(.result(.loaded(withWarning)), for: source.id)
+        await harness.model.refresh(sourceID: source.id)?.value
+        XCTAssertLessThan(pulse.frame?.opacity ?? 0, peak.opacity)
+        for _ in 0..<160 where pulse.frame != nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNil(pulse.frame)
+        XCTAssertNil(reducedMotionPulse.frame)
+    }
+
     func testRemovingSourceCancelsItsRefreshAndPreservesOtherSourceAndCredential() async throws {
         let script = SnapshotScript()
         let harness = try await makeHarness(sourceCount: 2, script: script)
@@ -1197,13 +1356,17 @@ final class IssueLightModelTests: XCTestCase {
         let certificate = try await certificateCatalog.importCertificate(
             at: URL(fileURLWithPath: certificatePath)
         )
+        let web = environment["ISSUELIGHT_ICINGAWEB_PORT"]
+            .flatMap { URL(string: "http://localhost:\($0)/icingaweb2") }
+            .map { MonitoringWebConfiguration(baseURL: $0) }
         let sources = ["Live primary", "Live secondary"].map { name in
             MonitoringSource(
                 name: name,
                 providerID: Icinga2Provider.id,
                 endpoint: endpoint,
                 authentication: .basic(username: "issuelight-basic"),
-                serverTrust: .customCertificate(certificateID: certificate.id)
+                serverTrust: .customCertificate(certificateID: certificate.id),
+                web: web
             )
         }
         let store = SourceStore(fileURL: directory.appendingPathComponent("sources.json"))
@@ -1255,6 +1418,17 @@ final class IssueLightModelTests: XCTestCase {
         XCTAssertEqual(model.failedSources.map(\.source.id), [sources[0].id])
         XCTAssertTrue(model.hasPartialRefreshFailure)
 
+        // A failed manual check must stop contributing feedback once the stored connection works again.
+        await model.testConnection()
+        guard case .failure = model.activity else { return XCTFail("Expected the API to reject the test credentials") }
+        try await vault.store(password, for: scopes[0])
+        await model.refresh(sourceID: sources[0].id)?.value
+
+        XCTAssertEqual(model.refreshState, .current)
+        XCTAssertTrue(model.failedSources.isEmpty)
+        XCTAssertEqual(model.selectedConnectionStatus.api, .direct)
+        XCTAssertEqual(model.activity, .idle)
+        XCTAssertTrue(model.connectionAttempts.isEmpty)
     }
 
     private func makeHarness(
