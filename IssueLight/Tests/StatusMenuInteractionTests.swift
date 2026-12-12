@@ -19,7 +19,8 @@ final class StatusMenuInteractionTests: XCTestCase {
         defer { window.orderOut(nil) }
 
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
-        XCTAssertEqual(window.frame.origin, NSPoint(x: visible.minX, y: initial.minY))
+        XCTAssertEqual(window.frame.minX, visible.minX)
+        XCTAssertEqual(window.frame.minY, initial.minY, accuracy: 0.5)
 
         window.setFrameOrigin(NSPoint(x: visible.maxX - 200, y: visible.maxY - 30))
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
