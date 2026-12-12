@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import Security
 @testable import IssueLightCore
+import WebKit
 import XCTest
 
 @MainActor
@@ -576,15 +577,17 @@ final class ExternalActionCoordinatorTests: XCTestCase {
         XCTAssertNotEqual(forwardedURL.port, originalURL.port)
     }
 
-    func testUnreachableHTTPSWebFailsClosedWithoutRewritingCertificateHost() async throws {
+    func testUnreachableHTTPSWebPreservesOriginalURL() async throws {
         var didOpen = false
+        var proxiedURL: URL?
         let coordinator = ExternalActionCoordinator(
             openURL: { _ in
                 didOpen = true
                 return true
             },
             canConnect: { _, _ in false },
-            tunnelManager: SSHTunnelManager(executableURL: fixture("fake-ssh-listener.sh"))
+            tunnelManager: SSHTunnelManager(executableURL: fixture("fake-ssh-listener.sh")),
+            openSecureWeb: { url, _ in proxiedURL = url }
         )
         let url = try XCTUnwrap(URL(string: "https://icinga.example/icingaweb2"))
 
@@ -599,8 +602,9 @@ final class ExternalActionCoordinatorTests: XCTestCase {
             )
         )
 
-        XCTAssertEqual(result, .failure(.secureTunnelUnsupported))
+        XCTAssertEqual(try result.get(), url)
         XCTAssertFalse(didOpen)
+        XCTAssertEqual(proxiedURL, url)
     }
 
     func testPreferredLocalPortFallsForwardWhenTheRequestedPortIsOccupied() throws {
@@ -612,6 +616,74 @@ final class ExternalActionCoordinatorTests: XCTestCase {
 
         XCTAssertGreaterThan(selectedPort, reservation.port)
         XCTAssertLessThanOrEqual(selectedPort, min(reservation.port + 100, 65_535))
+    }
+
+    func testLiveHTTPSWebOpensItsOriginalHostThroughSSH() async throws {
+        let fixture = try liveSSHFixture()
+        let rawURL = ProcessInfo.processInfo.environment["ISSUELIGHT_LIVE_ICINGA_HTTPS_WEB_URL"]
+        let url = try XCTUnwrap(rawURL.flatMap(URL.init(string:)))
+        let ca = try ServerCertificateFingerprint.certificate(at: fixture.caCertificate)
+        let probe = WebNavigationProbe(anchor: ca)
+        let manager = fixture.manager()
+        let sourceID = UUID()
+        defer { manager.stop(sourceID: sourceID) }
+        let coordinator = ExternalActionCoordinator(
+            openURL: { _ in
+                XCTFail("An SSH-only HTTPS URL must open through WebKit")
+                return false
+            },
+            tunnelManager: manager,
+            openSecureWeb: { url, port in probe.load(url, proxyPort: port) }
+        )
+
+        let result = await coordinator.openWeb(IssueWebTarget(
+            sourceID: sourceID,
+            url: url,
+            automaticSSHTunnel: SSHTunnelConfiguration(
+                bastionHost: "127.0.0.1",
+                username: "operator",
+                port: fixture.sshPort,
+                identityFilePath: fixture.identityFilePath
+            )
+        ))
+
+        XCTAssertEqual(try result.get(), url)
+        await fulfillment(of: [probe.finished], timeout: 15)
+        XCTAssertNil(probe.error)
+        XCTAssertEqual(probe.verifiedHost, url.host)
+        XCTAssertEqual(probe.view?.url, url)
+        let content = try await probe.view?.evaluateJavaScript("document.body.textContent") as? String
+        XCTAssertTrue(content?.contains("Host intentionally down for IssueLight integration tests") == true,
+                      content?.split(whereSeparator: \.isWhitespace).prefix(40).joined(separator: " ") ?? "No document body")
+    }
+
+    func testLiveSSHRejectsAnUntrustedGatewayHostKey() async throws {
+        let fixture = try liveSSHFixture()
+        let manager = SSHTunnelManager(
+            additionalArguments: [
+                "-F", "/dev/null",
+                "-o", "UserKnownHostsFile=/dev/null",
+                "-o", "GlobalKnownHostsFile=/dev/null",
+                "-o", "StrictHostKeyChecking=yes",
+            ]
+        )
+        let sourceID = UUID()
+        defer { manager.stop(sourceID: sourceID) }
+
+        let result = await manager.startSOCKS(
+            sourceID: sourceID,
+            configuration: SSHTunnelConfiguration(
+                bastionHost: "127.0.0.1",
+                username: "operator",
+                port: fixture.sshPort,
+                identityFilePath: fixture.identityFilePath
+            )
+        )
+
+        guard case .failure(.message(let message)) = result else {
+            return XCTFail("SSH accepted a gateway missing from known_hosts")
+        }
+        XCTAssertEqual(message, "SSH port \(fixture.sshPort): SSH host key verification failed.")
     }
 
     func testLiveSSHTunnelForwardsHTTPAndClosesItsPort() async throws {
@@ -629,6 +701,7 @@ final class ExternalActionCoordinatorTests: XCTestCase {
 
         let manager = SSHTunnelManager(
             additionalArguments: [
+                "-F", "/dev/null",
                 "-o", "UserKnownHostsFile=\(knownHostsPath)",
                 "-o", "StrictHostKeyChecking=yes",
             ]
@@ -731,6 +804,7 @@ final class ExternalActionCoordinatorTests: XCTestCase {
 
         let manager = SSHTunnelManager(
             additionalArguments: [
+                "-F", "/dev/null",
                 "-o", "UserKnownHostsFile=\(knownHostsPath)",
                 "-o", "StrictHostKeyChecking=yes",
             ]
@@ -1109,6 +1183,7 @@ private struct LiveSSHFixture {
     func manager() -> SSHTunnelManager {
         SSHTunnelManager(
             additionalArguments: [
+                "-F", "/dev/null",
                 "-o", "UserKnownHostsFile=\(knownHostsPath)",
                 "-o", "StrictHostKeyChecking=yes",
             ]
@@ -1134,5 +1209,56 @@ private struct LiveSSHFixture {
                 identityFilePath: identityFilePath
             )
         )
+    }
+}
+
+@MainActor
+private final class WebNavigationProbe: NSObject, WKNavigationDelegate {
+    let finished = XCTestExpectation(description: "Load real Icinga Web through WebKit and OpenSSH")
+    let anchor: SecCertificate
+    private(set) var view: WKWebView?
+    private(set) var verifiedHost: String?
+    private(set) var error: (any Error)?
+
+    init(anchor: SecCertificate) {
+        self.anchor = anchor
+    }
+
+    func load(_ url: URL, proxyPort: Int) {
+        let view = WKWebView(frame: .zero, configuration: SSHWebWindow.configuration(proxyPort: proxyPort))
+        self.view = view
+        view.navigationDelegate = self
+        view.load(URLRequest(url: url))
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        guard let trust = challenge.protectionSpace.serverTrust else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        // Scope the lab CA to this WebKit load. Keep certificate and hostname validation.
+        var trustError: CFError?
+        guard SecTrustSetAnchorCertificates(trust, [anchor] as CFArray) == errSecSuccess,
+              SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess,
+              SecTrustEvaluateWithError(trust, &trustError) else {
+            XCTFail("WebKit certificate validation against the lab CA: \(String(describing: trustError))")
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        verifiedHost = challenge.protectionSpace.host
+        completionHandler(.useCredential, URLCredential(trust: trust))
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        finished.fulfill()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+        self.error = error
+        finished.fulfill()
     }
 }

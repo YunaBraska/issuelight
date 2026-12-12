@@ -25,4 +25,4 @@ case "$forward" in
         port=${forward##*:}
         ;;
 esac
-exec /usr/bin/nc -l 127.0.0.1 "$port"
+exec /usr/bin/nc -kl 127.0.0.1 "$port"

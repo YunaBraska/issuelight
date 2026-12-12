@@ -19,7 +19,13 @@ permissions:
   contents: write
 
 jobs:
+  icinga:
+    uses: ./.github/workflows/icinga2-live.yml
+    permissions:
+      contents: read
+
   release:
+    needs: icinga
     uses: YunaBraska/YunaBraska/.github/workflows/wc_swift_release.yml@8b9bd6d60a770c8abe2fcf09d0cb5594ffab17d9
     with:
       force: ${{ inputs.force }}

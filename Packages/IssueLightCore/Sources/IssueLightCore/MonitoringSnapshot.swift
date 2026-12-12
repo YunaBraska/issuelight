@@ -258,7 +258,7 @@ private struct IcingaResult: Decodable {
 
     var activity: MonitoringIssueActivity {
         MonitoringIssueActivity(
-            isFlapping: attrs.flapping,
+            isFlapping: attrs.enableFlapping == false ? false : attrs.flapping,
             notificationsEnabled: attrs.enableNotifications,
             isSoftState: MonitoringIssueActivity.softState(from: attrs.stateType.flatMap(Int.init(exactly:))),
             hostIsInDowntime: joins?.host?.downtimeDepth.map { $0 > 0 }
@@ -285,6 +285,7 @@ private struct IcingaAttributes: Decodable {
     let downtimeDepth: Double
     let enableNotifications: Bool?
     let flapping: Bool?
+    let enableFlapping: Bool?
     let hostName: String?
     let lastCheck: Double?
     let lastCheckResult: IcingaCheckResult?
@@ -306,6 +307,7 @@ private struct IcingaAttributes: Decodable {
         case downtimeDepth = "downtime_depth"
         case enableNotifications = "enable_notifications"
         case flapping
+        case enableFlapping = "enable_flapping"
         case hostName = "host_name"
         case lastCheck = "last_check"
         case lastCheckResult = "last_check_result"

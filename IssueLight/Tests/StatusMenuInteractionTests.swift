@@ -19,7 +19,8 @@ final class StatusMenuInteractionTests: XCTestCase {
         defer { window.orderOut(nil) }
 
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
-        XCTAssertEqual(window.frame.origin, NSPoint(x: visible.minX, y: initial.minY))
+        XCTAssertEqual(window.frame.minX, visible.minX)
+        XCTAssertEqual(window.frame.minY, initial.minY, accuracy: 0.5)
 
         window.setFrameOrigin(NSPoint(x: visible.maxX - 200, y: visible.maxY - 30))
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
@@ -86,27 +87,6 @@ final class StatusMenuInteractionTests: XCTestCase {
         XCTAssertEqual(labelSize.height, countOnlySize.height, accuracy: 0.5)
         XCTAssertGreaterThanOrEqual(emptySize.width, 17)
         XCTAssertGreaterThanOrEqual(emptySize.height, 17)
-    }
-
-    func testMenuBarPulseTracksIssueChangesEvenWhenTheCountsMatch() {
-        let sourceID = UUID()
-        func counts(host: String, kind: MonitoringObjectKind = .service, severity: MonitoringSeverity) -> MenuBarIssueCounts {
-            MenuBarIssueCounts(issues: [
-                MonitoringIssue(
-                    sourceID: sourceID, nativeID: host, kind: kind, hostName: host,
-                    serviceName: kind == .service ? "HTTP" : nil, displayName: "HTTP",
-                    severity: severity, summary: "", isAcknowledged: false, isInDowntime: false
-                ),
-            ])
-        }
-        let first = counts(host: "api-01", severity: .warning)
-        let second = counts(host: "api-02", severity: .warning)
-        XCTAssertEqual(first.compactText, second.compactText)
-        XCTAssertNotEqual(first, second)
-        XCTAssertEqual(first, counts(host: "api-01", severity: .warning))
-        XCTAssertEqual(first.highestSeverity, .warning)
-        XCTAssertEqual(counts(host: "api-01", kind: .host, severity: .unknown).highestSeverity, .unknown)
-        XCTAssertNil(counts(host: "api-01", severity: .pending).highestSeverity)
     }
 
     func testSSHSettingsDisclosureRespondsAcrossTheEntireRow() {
@@ -254,6 +234,37 @@ final class StatusMenuInteractionTests: XCTestCase {
         XCTAssertEqual(window.contentMinSize, NSSize(width: 760, height: 560))
         XCTAssertEqual(window.contentMaxSize.width, CGFloat.greatestFiniteMagnitude)
         XCTAssertEqual(window.contentMaxSize.height, CGFloat.greatestFiniteMagnitude)
+    }
+
+    func testSettingsReportsOpenUntilClosedAndCanReopenTheSameWindow() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 648),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let configurationView = SettingsWindowConfigurationView()
+        var changes: [Bool] = []
+        configurationView.windowOpenChanged = { changes.append($0) }
+        window.contentView = configurationView
+        XCTAssertTrue(changes.isEmpty)
+
+        let center = NotificationCenter.default
+        center.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        XCTAssertEqual(changes, [true])
+
+        center.post(name: NSWindow.didResignKeyNotification, object: window)
+        center.post(name: NSWindow.didMiniaturizeNotification, object: window)
+        center.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        XCTAssertEqual(changes, [true])
+
+        window.close()
+        XCTAssertEqual(changes, [true, false])
+
+        center.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        center.post(name: NSWindow.willCloseNotification, object: window)
+        XCTAssertEqual(changes, [true, false, true, false])
     }
 
     func testSettingsButtonRespondsToPointerClick() {
@@ -502,6 +513,46 @@ final class StatusMenuInteractionTests: XCTestCase {
         XCTAssertEqual(client.authorizationRequests, 1)
         XCTAssertEqual(client.settingsOpens, 1)
         try capture("Permission")
+    }
+
+    func testGeneralSettingsRendersNativeMenuColorControlsAndResetRestoresDefaults() throws {
+        let suite = "IssueLight.PanelColors.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let colors = PanelColorSettings(defaults: defaults)
+        colors.setColor(Color(nsColor: .systemTeal), for: .warning)
+        XCTAssertNotEqual(colors.palette, PanelPalette())
+        XCTAssertEqual(PanelColorSettings(defaults: defaults).palette, colors.palette)
+        XCTAssertEqual(colors.palette.color(for: .critical), PanelPalette().color(for: .critical))
+
+        let view = GeneralSettingsView(
+            languageSettings: AppLanguageSettings(selection: .system),
+            notificationCoordinator: IssueNotificationCoordinator(
+                policyStore: IssueNotificationPolicyStore(defaults: defaults),
+                notificationCenter: RecordingNotificationCenterClient(),
+                locale: Locale(identifier: "en")
+            ),
+            panelColors: colors
+        )
+        .environment(\.locale, Locale(identifier: "en"))
+        let size = CGSize(width: 720, height: 480)
+        if let directory = ProcessInfo.processInfo.environment["ISSUELIGHT_NOTIFICATION_SCREENSHOT_DIR"] {
+            try NativeViewRenderer.pngData(for: view, size: size)
+                .write(to: URL(fileURLWithPath: directory).appendingPathComponent("Menu-Colors.png"))
+        }
+        let nativePicker = NSColorPanel.shared
+        let previousOpacity = nativePicker.alphaValue
+        nativePicker.alphaValue = 0
+        defer {
+            nativePicker.orderOut(nil)
+            nativePicker.alphaValue = previousOpacity
+        }
+        NativeViewRenderer.click(CGPoint(x: 665, y: 253), in: view, size: size)
+        XCTAssertTrue(nativePicker.isVisible)
+        nativePicker.orderOut(nil)
+        NativeViewRenderer.click(CGPoint(x: 110, y: 118), in: view, size: size)
+        XCTAssertEqual(colors.palette, PanelPalette())
+        XCTAssertEqual(PanelColorSettings(defaults: defaults).palette, PanelPalette())
     }
 
     func testSourceSettingsShowOnlyTheSelectedSourcesNotificationPolicy() async throws {

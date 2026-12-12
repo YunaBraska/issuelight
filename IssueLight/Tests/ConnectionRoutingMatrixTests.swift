@@ -59,6 +59,7 @@ final class ConnectionRoutingMatrixTests: XCTestCase {
                         let manager = SSHTunnelManager(executableURL: executable)
                         let coordinator = AutomaticConnectionCoordinator(tunnelManager: manager)
                         let source = source(provider: provider, scheme: scheme, target: target)
+                        defer { coordinator.stop(sourceID: source.id) }
                         var attempts: [(MonitoringSource, ProviderAccess)] = []
 
                         let (result, path): (ConnectionTestResult, AutomaticConnectionPath) = await coordinator
@@ -74,7 +75,10 @@ final class ConnectionRoutingMatrixTests: XCTestCase {
 
                         let label = "\(provider.label) \(scheme) \(target) \(outcomeName)"
                         XCTAssertEqual(result, routedOutcome, label)
-                        XCTAssertEqual(attempts.count, 2, label)
+                        guard attempts.count == 2 else {
+                            XCTFail("Expected direct and SSH attempts for \(label), got \(attempts.count): \(path)")
+                            continue
+                        }
                         XCTAssertEqual(attempts[0].0, source, label)
                         XCTAssertNil(attempts[0].1.socksProxy, label)
                         XCTAssertEqual(attempts[1].0.serverTrust, source.serverTrust, label)
@@ -92,7 +96,6 @@ final class ConnectionRoutingMatrixTests: XCTestCase {
 
                         if needsAlternativePath(routedOutcome) {
                             guard case .unavailable(let message) = path else {
-                                coordinator.stop(sourceID: source.id)
                                 XCTFail("Repeated network failure must make the route unavailable: \(label)")
                                 continue
                             }
@@ -100,7 +103,6 @@ final class ConnectionRoutingMatrixTests: XCTestCase {
                         } else {
                             XCTAssertEqual(path, .ssh, label)
                         }
-                        coordinator.stop(sourceID: source.id)
                         executedScenarios += 1
                     }
                 }
@@ -371,6 +373,7 @@ final class ConnectionRoutingMatrixTests: XCTestCase {
             ("invalid configuration", .failed(.invalidConfiguration([.missingHost]))),
             ("unsupported trust", .failed(.unsupportedTrustConfiguration)),
             ("missing client certificate", .failed(.clientCertificateNotAvailable)),
+            ("private key approval required", .failed(.clientPrivateKeyApprovalRequired)),
             ("missing server certificate", .failed(.serverCertificateNotAvailable)),
             ("cancelled", .failed(.cancelled)),
             ("unreachable", .failed(.unreachable)),

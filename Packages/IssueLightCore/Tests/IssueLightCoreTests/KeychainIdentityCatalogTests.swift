@@ -63,6 +63,29 @@ final class KeychainIdentityCatalogTests: XCTestCase {
         let descriptor = try XCTUnwrap(identities.first)
         let interactionBeforeResolution = try Self.keychainInteractionAllowed()
 
+        let identityForTLS = try await catalog.identity(id: descriptor.id, interaction: .allow)
+        let identity = try XCTUnwrap(identityForTLS)
+        let keyAccessFailureCodes: [URLError.Code] = [
+            .userCancelledAuthentication, .secureConnectionFailed, .timedOut, .networkConnectionLost, .cancelled,
+            .clientCertificateRejected, .clientCertificateRequired,
+        ]
+        for code in keyAccessFailureCodes {
+            XCTAssertEqual(
+                ProviderHTTPSession.failure(
+                    for: URLError(code), challengeFailure: .clientCertificateRejected, clientIdentity: identity
+                ),
+                .clientPrivateKeyApprovalRequired
+            )
+        }
+        XCTAssertEqual(
+            ProviderHTTPSession.failure(for: URLError(.secureConnectionFailed), clientIdentity: identity),
+            .tls
+        )
+        XCTAssertEqual(
+            ProviderHTTPSession.failure(for: URLError(.serverCertificateUntrusted), clientIdentity: identity),
+            .serverTrust
+        )
+
         do {
             _ = try await catalog.identity(id: descriptor.id, interaction: .fail)
             XCTFail("Expected protected private-key access to fail without interaction")
@@ -114,7 +137,13 @@ final class KeychainIdentityCatalogTests: XCTestCase {
         let descriptor = try XCTUnwrap(identities.first)
         let identity = try await catalog.identity(id: descriptor.id, interaction: .fail)
 
-        XCTAssertNotNil(identity)
+        XCTAssertEqual(
+            ProviderHTTPSession.failure(
+                for: URLError(.clientCertificateRejected), challengeFailure: .clientCertificateRejected,
+                clientIdentity: try XCTUnwrap(identity)
+            ),
+            .clientCertificateRejected
+        )
     }
 
     func testMalformedPKCS12DoesNotCreateAnIdentity() async throws {

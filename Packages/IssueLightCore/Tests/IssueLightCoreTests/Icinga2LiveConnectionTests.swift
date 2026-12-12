@@ -518,6 +518,46 @@ final class Icinga2LiveConnectionTests: XCTestCase {
         XCTAssertEqual(result, .connected)
     }
 
+    func testLockedClientPrivateKeyReportsApprovalRequiredAgainstLiveIcingaAPI() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let endpointValue = environment["ISSUELIGHT_LIVE_ICINGA_URL"],
+              let endpoint = URL(string: endpointValue),
+              let identityPath = environment["ISSUELIGHT_LIVE_ICINGA_PKCS12_PATH"],
+              let identityPassword = environment["ISSUELIGHT_ICINGA_PKCS12_PASSWORD"] else {
+            throw XCTSkip("Live Icinga 2 environment is not configured")
+        }
+
+        let catalog = KeychainIdentityCatalog(accessContext: testKeychain.context)
+        let descriptor = try await catalog.importPKCS12(
+            at: URL(fileURLWithPath: identityPath), password: identityPassword
+        )
+        let resolvedIdentity = try await catalog.identity(id: descriptor.id, interaction: .allow)
+        let identity = try XCTUnwrap(resolvedIdentity)
+        guard SecKeychainLock(testKeychain.reference) == errSecSuccess else {
+            return XCTFail("Could not lock the disposable test Keychain")
+        }
+
+        var interactionAllowed: DarwinBoolean = true
+        guard SecKeychainGetUserInteractionAllowed(&interactionAllowed) == errSecSuccess,
+              SecKeychainSetUserInteractionAllowed(false) == errSecSuccess else {
+            return XCTFail("Could not disable Keychain prompts for this test process")
+        }
+        defer { XCTAssertEqual(SecKeychainSetUserInteractionAllowed(interactionAllowed.boolValue), errSecSuccess) }
+
+        let source = MonitoringSource(
+            name: "Live mTLS with a locked key",
+            providerID: Icinga2Provider.id,
+            endpoint: endpoint,
+            authentication: .clientCertificate(identityID: descriptor.id),
+            serverTrust: .disabled
+        )
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForResource = 6
+        let result = await Icinga2ConnectionTester(configuration: configuration).test(source, clientIdentity: identity)
+
+        XCTAssertEqual(result, .failed(.clientPrivateKeyApprovalRequired))
+    }
+
     func testUnregisteredClientIdentityIsRejectedByLiveIcingaAPI() async throws {
         let environment = ProcessInfo.processInfo.environment
         guard let endpointValue = environment["ISSUELIGHT_LIVE_ICINGA_URL"],

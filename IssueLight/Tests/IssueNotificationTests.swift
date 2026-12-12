@@ -83,6 +83,20 @@ final class IssueNotificationTests: XCTestCase {
         XCTAssertEqual(plan.summary?.issueForNavigation, newWarning)
     }
 
+    func testRecoveryWithdrawsTheNotificationForTheResolvedIssueWhileOtherIssuesRemain() {
+        var planner = IssueNotificationPlanner()
+        let source = sourceID()
+        let ongoing = issue(sourceID: source, id: "database", severity: .critical)
+        let recovered = issue(sourceID: source, id: "disk", severity: .warning)
+        _ = planner.update(sourceID: source, actionableIssues: [ongoing], policy: .allAttentionStates)
+        _ = planner.update(sourceID: source, actionableIssues: [ongoing, recovered], policy: .allAttentionStates)
+
+        let plan = planner.update(sourceID: source, actionableIssues: [ongoing], policy: .allAttentionStates)
+
+        XCTAssertTrue(plan.removesDeliveredSummary)
+        XCTAssertNil(plan.summary)
+    }
+
     func testSeverityEscalationNotifiesOnceWhenIssueWasAlreadyEligible() {
         var planner = IssueNotificationPlanner()
         let source = sourceID()

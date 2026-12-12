@@ -1,12 +1,74 @@
 import AppKit
+import Combine
 import SwiftUI
 import IssueLightCore
+
+@MainActor
+final class MenuBarPulse: ObservableObject {
+    struct Frame: Equatable {
+        let severity: MonitoringSeverity
+        let opacity: Double
+    }
+
+    @Published private(set) var frame: Frame?
+    private var observation: AnyCancellable?
+    private var fade: Task<Void, Never>?
+
+    func observe(
+        _ model: IssueLightModel,
+        filters: PanelFilterSettings,
+        reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    ) {
+        observation = model.menuBarEvents.sink { [weak self, weak model] event in
+            MainActor.assumeIsolated {
+                guard let self, let model else { return }
+                let severity: MonitoringSeverity?
+                switch event {
+                case .unavailableSource(let sourceID):
+                    severity = filters.selectedSourceID == nil || filters.selectedSourceID == sourceID ? .unknown : nil
+                case .issues(let issues):
+                    let visibleIDs = Set(model.displayedIssues(
+                        includeSourceExclusions: filters.includesSourceExclusions,
+                        overrideFor: filters.selectedSourceID
+                    ).lazy.filter { $0.requiresAttention && filters.includesHost($0) }.map(\.id))
+                    severity = issues.lazy.filter { visibleIDs.contains($0.id) }.map(\.severity).max()
+                }
+                if let severity { self.flash(severity, reduceMotion: reduceMotion()) }
+            }
+        }
+    }
+
+    func flash(_ severity: MonitoringSeverity, reduceMotion: Bool) {
+        let severity = max(severity, frame?.severity ?? severity)
+        fade?.cancel()
+        frame = Frame(severity: severity, opacity: 0.6)
+        fade = Task { [weak self] in
+            do {
+                if reduceMotion {
+                    try await Task.sleep(for: .milliseconds(750))
+                } else {
+                    try await Task.sleep(for: .milliseconds(300))
+                    for step in (1..<16).reversed() {
+                        try await Task.sleep(for: .milliseconds(60))
+                        self?.frame = Frame(severity: severity, opacity: 0.6 * Double(step) / 16)
+                    }
+                }
+                self?.frame = nil
+            } catch {
+                return
+            }
+        }
+    }
+
+    deinit { fade?.cancel() }
+}
 
 struct StatusMenuLabel: View {
     let counts: MenuBarIssueCounts
     let accessibilityText: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pulse: MonitoringSeverity?
+    @ObservedObject var pulse: MenuBarPulse = MenuBarPulse()
+    var palette = PanelPalette()
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Group {
@@ -16,28 +78,38 @@ struct StatusMenuLabel: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: 17, height: 17)
+            } else if let frame = pulse.frame {
+                Image(nsImage: pulseImage(frame))
             } else {
                 Text(verbatim: counts.compactText)
                     .monospacedDigit()
-                    .background(pulse?.presentationColor.opacity(0.35) ?? .clear, in: Capsule())
             }
         }
         .accessibilityLabel(accessibilityText)
-        .onChange(of: counts) { _, current in
-            pulse = reduceMotion ? nil : current.highestSeverity
-        }
-        .onChange(of: reduceMotion) { _, reduced in
-            if reduced { pulse = nil }
-        }
-        .task(id: pulse) {
-            guard pulse != nil else { return }
-            do {
-                try await Task.sleep(for: .milliseconds(750))
-            } catch {
-                return
+    }
+
+    // The menu bar receives an image so the tint survives conversion to an AppKit status item.
+    private func pulseImage(_ frame: MenuBarPulse.Frame) -> NSImage {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
+        let color = NSColor(palette.color(for: frame.severity))
+        let background: NSColor = colorScheme == .dark ? .black : .white
+        let composited = background.blended(withFraction: frame.opacity, of: color)?.usingColorSpace(.sRGB)
+        let luminance = composited.map { rgb -> Double in
+            let linear = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map {
+                $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4)
             }
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.2)) { pulse = nil }
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        }
+        let foreground: NSColor = (luminance ?? (colorScheme == .dark ? 0 : 1)) < 0.18 ? .white : .black
+        let text = NSAttributedString(string: counts.compactText, attributes: [.font: font, .foregroundColor: foreground])
+        let textSize = text.size()
+        let size = NSSize(width: textSize.width, height: max(17, ceil(textSize.height)))
+        let tint = color.withAlphaComponent(frame.opacity)
+        return NSImage(size: size, flipped: false) { rect in
+            tint.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4).fill()
+            text.draw(at: NSPoint(x: (rect.width - textSize.width) / 2, y: (rect.height - textSize.height) / 2))
+            return true
         }
     }
 }
@@ -48,8 +120,6 @@ struct MenuBarIssueCounts: Equatable {
     let unknown: Int
     let down: Int
     let pending: Int
-    let highestSeverity: MonitoringSeverity?
-    private let issueSeverities: [String: MonitoringSeverity]
 
     init(issues: [MonitoringIssue], unavailableSourceCount: Int = 0) {
         critical = issues.filter { $0.kind == .service && $0.severity == .critical }.count
@@ -58,14 +128,6 @@ struct MenuBarIssueCounts: Equatable {
             + max(0, unavailableSourceCount)
         down = issues.filter { $0.kind == .host && $0.severity != .pending }.count
         pending = issues.count { $0.severity == .pending }
-        let highest = issues.reduce(unavailableSourceCount > 0 ? .unknown : .pending) {
-            max($0, $1.severity)
-        }
-        highestSeverity = highest == .pending ? nil : highest
-        issueSeverities = Dictionary(
-            issues.lazy.map { ($0.id, $0.severity) },
-            uniquingKeysWith: max
-        )
     }
 
     var attentionCount: Int {
@@ -136,26 +198,29 @@ struct StatusMenuView: View {
                 NSApp.terminate(nil)
             },
             openIssue: { issue in
+                model.dismissActionError()
                 Task {
                     guard let target = model.webTarget(for: issue) else {
-                        model.reportMissingWebConfiguration()
+                        model.reportMissingWebConfiguration(for: issue)
                         return
                     }
                     if case .failure(let error) = await externalActions.openWeb(target) {
-                        model.reportExternalActionError(error)
+                        model.reportExternalActionError(error, sourceID: issue.sourceID, issueID: issue.id)
                     }
                 }
             },
             openSSH: { issue in
                 guard let url = model.sshURL(for: issue) else { return }
+                model.dismissActionError()
                 if case .failure(let error) = externalActions.openRemote(url) {
-                    model.reportExternalActionError(error)
+                    model.reportExternalActionError(error, sourceID: issue.sourceID, issueID: issue.id)
                 }
             },
             openRDP: { issue in
                 guard let url = model.rdpURL(for: issue) else { return }
+                model.dismissActionError()
                 if case .failure(let error) = externalActions.openRemote(url) {
-                    model.reportExternalActionError(error)
+                    model.reportExternalActionError(error, sourceID: issue.sourceID, issueID: issue.id)
                 }
             },
             hasSSH: { model.sshURL(for: $0) != nil },
@@ -197,6 +262,7 @@ struct StatusMenuView: View {
         }
         .onDisappear {
             pendingAction = nil
+            model.dismissActionError()
         }
         .sheet(item: $pendingAction, onDismiss: { pendingAction = nil }) { pendingAction in
             IssueActionSheet(model: model, pendingAction: pendingAction)
@@ -849,6 +915,7 @@ private struct StatusPanelSourceFailureRow: View {
     let rowHeight: CGFloat
     let sourceWidth: CGFloat
     @Environment(\.locale) private var locale
+    @Environment(\.panelPalette) private var palette
 
     var body: some View {
         HStack(spacing: 8) {
@@ -869,10 +936,10 @@ private struct StatusPanelSourceFailureRow: View {
         }
         .padding(.horizontal, 10)
         .frame(height: rowHeight)
-        .background(Color.red.opacity(0.09))
+        .background(palette.color(for: .critical).opacity(0.09))
         .overlay(alignment: .leading) {
             Rectangle()
-                .fill(Color.red)
+                .fill(palette.color(for: .critical))
                 .frame(width: 3)
         }
         .overlay(alignment: .bottom) { Divider().padding(.leading, 10) }
@@ -961,6 +1028,7 @@ private struct StatusPanelIssueEntry: View {
     let rowHeight: CGFloat
     let columns: StatusPanelColumns
     @Environment(\.locale) private var locale
+    @Environment(\.panelPalette) private var palette
 
     var body: some View {
         HStack(spacing: 4) {
@@ -1001,10 +1069,10 @@ private struct StatusPanelIssueEntry: View {
         }
         .padding(.trailing, 8)
         .frame(height: rowHeight)
-        .background(issue.severity.presentationColor.opacity(issue.requiresAttention ? 0.09 : 0.045))
+        .background(palette.color(for: issue.severity).opacity(issue.requiresAttention ? 0.09 : 0.045))
         .overlay(alignment: .leading) {
             Rectangle()
-                .fill(issue.severity.presentationColor)
+                .fill(palette.color(for: issue.severity))
                 .frame(width: 3)
         }
         .overlay(alignment: .bottom) { Divider().padding(.leading, 34) }
@@ -1349,17 +1417,6 @@ private struct StatusPanelIssueRow: View {
                 return value
             }
             .joined(separator: ", ")
-    }
-}
-
-private extension MonitoringSeverity {
-    var presentationColor: Color {
-        switch self {
-        case .critical: return .red
-        case .unknown: return .purple
-        case .warning: return .yellow
-        case .pending: return .secondary
-        }
     }
 }
 
