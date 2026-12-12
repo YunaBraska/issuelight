@@ -19,7 +19,7 @@ planned_channels: [apple-store]
 <section id="opendmg" class="shell">
   <h2>{% include distribution-icon.html channel="opendmg" %} OpenDMG for macOS</h2>
   <p>Use OpenDMG on macOS 14 or later to install IssueLight from its official GitHub release.</p>
-  <p><a class="button" href="https://opendmg.app/apps/issuelight/">View IssueLight on OpenDMG</a></p>
+  <p><a class="button" href="{{ site.opendmg_url }}">View IssueLight on OpenDMG</a></p>
 </section>
 
 <section class="steps shell">

@@ -9,6 +9,7 @@ description: Product, security, development and integration documentation for Is
   <h1>Set up monitoring and understand your alerts.</h1>
   <p>Open Settings to add your monitoring source. Choose your provider and sign in, then open the menu bar to see host and service problems. An acknowledgement means someone is working on an issue. Scheduled downtime means the alert is expected.</p>
   <p><a href="{{ '/install.html' | relative_url }}">Install and connect your first source</a> · <a href="{{ '/review.html' | relative_url }}">See the app in pictures</a></p>
+  <p>Get IssueLight for <a href="{{ site.opendmg_url }}">macOS on OpenDMG</a>.</p>
   <h2>Technical reference</h2>
 </section>
 
