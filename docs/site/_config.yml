@@ -1,5 +1,6 @@
 title: IssueLight
 product: IssueLight
+opendmg_url: https://opendmg.app/apps/issuelight/
 author: Yuna Morgenstern
 description: See which servers and services need attention in your Mac menu bar. Track alerts from Icinga, Thruk, Checkmk and Nagios Core together.
 repository: https://github.com/YunaBraska/issuelight
