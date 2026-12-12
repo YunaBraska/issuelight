@@ -11,6 +11,7 @@ description: See which servers and services need attention in your Mac menu bar.
     <p class="lead">Check problems from Icinga, Thruk, Checkmk and Nagios Core in one list. See which alerts are new and which someone has already acknowledged.</p>
     <div class="actions">
       <a class="button" href="{{ '/install.html' | relative_url }}">Download IssueLight</a>
+      <a href="{{ site.opendmg_url }}">View IssueLight on OpenDMG</a>
       <a class="button secondary" href="{{ site.repository }}">View the source</a>
     </div>
     <p class="release-note"><span>Signed open source</span> macOS 14+ · Works with Icinga 2, Thruk, Checkmk and Nagios Core</p>
