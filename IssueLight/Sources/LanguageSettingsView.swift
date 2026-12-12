@@ -218,6 +218,7 @@ struct AboutSettingsView: View {
     let updateController: AppUpdateController
     @State private var messageIndex: Int
 
+    private let installationURL = URL(string: "https://yunabraska.github.io/issuelight/install.html")!
     private let repositoryURL = URL(string: "https://github.com/YunaBraska/issuelight")!
     private let releasesURL = URL(string: "https://github.com/YunaBraska/issuelight/releases")!
     private let privacyURL = URL(string: "https://yunabraska.github.io/issuelight/privacy.html")!
@@ -328,6 +329,7 @@ struct AboutSettingsView: View {
 
     private var links: some View {
         LazyVGrid(columns: linkColumns, alignment: .leading, spacing: 12) {
+            aboutLink(AppLocalization.string("Bezugsquellen", locale: locale), systemImage: "arrow.down.circle", destination: installationURL)
             aboutLink("GitHub", systemImage: "chevron.left.forwardslash.chevron.right", destination: repositoryURL)
             aboutLink(
                 AppLocalization.string("Veröffentlichungen anzeigen …", locale: locale),
