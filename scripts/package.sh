@@ -283,7 +283,18 @@ hdiutil create \
     -format UDZO \
     -ov \
     "$dmg_path"
-hdiutil verify "$dmg_path"
+# The disk image helper can still hold the new DMG briefly after create returns.
+verify_log="$package_work_directory/verify.log"
+attempt=1
+until LC_ALL=C hdiutil verify "$dmg_path" 2>"$verify_log"; do
+    status=$?
+    cat "$verify_log" >&2
+    if [ "$attempt" -ge 3 ] || ! grep -Fxq 'hdiutil: verify failed - Resource temporarily unavailable' "$verify_log"; then
+        exit "$status"
+    fi
+    sleep "$attempt"
+    attempt=$((attempt + 1))
+done
 
 if test -n "$notary_profile"; then
     codesign --force --sign "$identity" --timestamp "$dmg_path"

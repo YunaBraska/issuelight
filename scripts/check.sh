@@ -100,10 +100,13 @@ if ISSUELIGHT_DIST_DIRECTORY="$check_work_directory/MismatchedUpdateKeys" \
     echo "Packaging accepted a mismatched Sparkle update-key pair." >&2
     exit 1
 fi
+PATH="$script_directory/fixtures:$PATH" DMG_CHECK="$check_work_directory" \
 ISSUELIGHT_DIST_DIRECTORY="$check_work_directory/Release" \
 MACOS_UPDATE_PRIVATE_KEY="$update_private_key" \
 MACOS_UPDATE_PUBLIC_KEY="$update_public_key" \
     scripts/package.sh "$release_version"
+test -f "$check_work_directory/attempted"
+test -f "$check_work_directory/verified"
 
 archive_path="$check_work_directory/Release/IssueLight-$release_version-macos-universal-UNSIGNED.zip"
 dmg_path="$check_work_directory/Release/IssueLight-$release_version-macos-universal-UNSIGNED.dmg"
