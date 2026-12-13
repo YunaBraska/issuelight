@@ -451,21 +451,21 @@ struct AboutSettingsView: View {
     private var links: some View {
         LazyVGrid(columns: linkColumns, alignment: .leading, spacing: 12) {
             aboutLink(AppLocalization.string("Bezugsquellen", locale: locale), systemImage: "arrow.down.circle", destination: installationURL)
-            aboutLink("GitHub", systemImage: "chevron.left.forwardslash.chevron.right", destination: repositoryURL)
-            aboutLink(
-                AppLocalization.string("Veröffentlichungen anzeigen …", locale: locale),
-                systemImage: "shippingbox",
-                destination: releasesURL
-            )
             aboutLink(
                 AppLocalization.string("Datenschutz", locale: locale),
                 systemImage: "hand.raised",
                 destination: privacyURL
             )
+            aboutLink("GitHub", systemImage: "chevron.left.forwardslash.chevron.right", destination: repositoryURL)
             aboutLink(
                 AppLocalization.string("Problem melden …", locale: locale),
                 systemImage: "exclamationmark.bubble",
                 destination: issuesURL
+            )
+            aboutLink(
+                AppLocalization.string("Veröffentlichungen anzeigen …", locale: locale),
+                systemImage: "shippingbox",
+                destination: releasesURL
             )
             #if !ISSUELIGHT_APP_STORE
             aboutLink("GitHub Sponsors", systemImage: "heart", destination: sponsorsURL)
