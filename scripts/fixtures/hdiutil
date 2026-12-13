@@ -1,0 +1,10 @@
+#!/bin/sh
+# Exercise one transient failure in the unsigned package check, then verify the real image.
+set -eu
+if [ "$1" = verify ] && [ ! -f "$DMG_CHECK/attempted" ]; then
+    touch "$DMG_CHECK/attempted"
+    echo 'hdiutil: verify failed - Resource temporarily unavailable' >&2
+    exit 1
+fi
+/usr/bin/hdiutil "$@"
+if [ "$1" = verify ]; then touch "$DMG_CHECK/verified"; fi
