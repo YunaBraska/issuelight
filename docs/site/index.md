@@ -46,7 +46,7 @@ description: See which servers and services need attention in your Mac menu bar.
   <div class="security-copy">
     <p class="eyebrow"><span></span>Quiet notifications</p>
     <h2>Get notified when a problem appears or gets worse.</h2>
-    <p>Notifications are off until you enable a policy for a source. Existing problems establish a silent baseline. Only a new or escalated problem earns a banner.</p>
+    <p>Enable Desktop Notifications in General to see new or escalated problems. Sources are enabled by default and can be configured individually.</p>
     <ul class="check-list">
       <li><strong>Per source</strong><span>Choose critical, warning and critical, or every attention state.</span></li>
       <li><strong>Deduplicated</strong><span>Unchanged problems never repeat. Full recovery removes the source summary.</span></li>

@@ -11,8 +11,9 @@ final class StatusMenuInteractionTests: XCTestCase {
         let initial = NSRect(x: visible.minX - 100, y: visible.midY, width: 300, height: 100)
         let window = NSWindow(contentRect: initial, styleMask: [.borderless], backing: .buffered, defer: false)
         window.alphaValue = 0
+        var attachedScreen: StatusPanelScreen?
         window.contentView = NSHostingView(rootView: Color.clear.background {
-            StatusMenuWindowPlacement { _ in }.frame(width: 0, height: 0)
+            StatusMenuWindowPlacement { attachedScreen = $0 }.frame(width: 0, height: 0)
         })
         window.setFrame(initial, display: false)
         window.orderFrontRegardless()
@@ -21,6 +22,8 @@ final class StatusMenuInteractionTests: XCTestCase {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
         XCTAssertEqual(window.frame.minX, visible.minX)
         XCTAssertEqual(window.frame.minY, initial.minY, accuracy: 0.5)
+        XCTAssertEqual(attachedScreen?.resolution, StatusPanelResolution(size: screen.frame.size))
+        XCTAssertEqual(attachedScreen?.visibleSize, visible.size)
 
         window.setFrameOrigin(NSPoint(x: visible.maxX - 200, y: visible.maxY - 30))
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
@@ -454,15 +457,17 @@ final class StatusMenuInteractionTests: XCTestCase {
             for: view.environment(\.dynamicTypeSize, .accessibility1),
             maximumSize: CGSize(width: 1260, height: 520)
         )
-        NativeViewRenderer.click(CGPoint(x: 300, y: 19), in: view, size: fittedSize)
+        NativeViewRenderer.click(
+            [CGPoint(x: 300, y: 3), CGPoint(x: 300, y: 35)], in: view, size: fittedSize
+        )
         NativeViewRenderer.click(CGPoint(x: fittedSize.width - 76, y: 19), in: view, size: fittedSize)
         NativeViewRenderer.click(CGPoint(x: fittedSize.width - 48, y: 19), in: view, size: fittedSize)
         NativeViewRenderer.click(CGPoint(x: fittedSize.width - 20, y: 19), in: view, size: fittedSize)
 
         XCTAssertGreaterThan(fittedSize.width, 1140)
-        XCTAssertEqual(fittedSize.height, 88, accuracy: 1)
+        XCTAssertEqual(fittedSize.height, 117, accuracy: 1)
         XCTAssertGreaterThan(largerTextSize.height, fittedSize.height)
-        XCTAssertEqual(opened, 1)
+        XCTAssertEqual(opened, 2)
         XCTAssertEqual(rechecked, 1)
         XCTAssertEqual(acknowledged, 1)
         XCTAssertEqual(scheduledDowntime, 1)
@@ -470,6 +475,139 @@ final class StatusMenuInteractionTests: XCTestCase {
             try NativeViewRenderer.pngData(for: view, size: fittedSize)
                 .write(to: URL(fileURLWithPath: path), options: .atomic)
         }
+    }
+
+    func testTableHeaderCyclesSortAndSupportsColumnAndPanelResize() throws {
+        let suite = "IssueLight.SortPanel.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let sourceID = UUID()
+        let issues = ["node-2", "node-10", "node-1"].map { host in
+            MonitoringIssue(
+                sourceID: sourceID, nativeID: host, kind: .host, hostName: host,
+                serviceName: nil, displayName: host, severity: .critical, summary: "Down",
+                isAcknowledged: false, isInDowntime: false
+            )
+        }
+        let sourceNames = [sourceID: "Production"]
+        let screen = CGSize(width: 940, height: 650)
+        let columns = StatusPanelColumns(
+            sourceNames: sourceNames.values, issues: issues, textScale: 1, availableWidth: screen.width - 24
+        )
+        var opened: [String] = []
+        func panel(defaults: UserDefaults, displaySize: CGSize, visibleSize: CGSize? = nil) throws -> some View {
+            let resolution = try XCTUnwrap(StatusPanelResolution(size: displaySize))
+            let settings = StatusPanelWidthSettings(defaults: defaults)
+            return StatusMenuContent(
+                hasConfiguredSource: true, hasEnabledSource: true, hasActiveSnapshot: true,
+                actionableIssues: issues, coveredIssues: [], sourceNames: sourceNames, sourceFailures: [],
+                filters: PanelFilterSettings(defaults: defaults),
+                refreshState: .current, actionError: nil, supportedActions: { _ in [] }, activeActionIssueIDs: [],
+                openSettings: {}, quitApplication: {}, openIssue: { opened.append($0.hostName) },
+                openSSH: { _ in }, openRDP: { _ in }, hasSSH: { _ in false }, hasRDP: { _ in false },
+                performRecheck: { _ in }, requestAcknowledgement: { _ in }, requestDowntime: { _ in },
+                dismissActionError: {}, visibleScreenSize: visibleSize ?? displaySize,
+                screenResolution: resolution,
+                preferredWidths: settings.widths(for: resolution),
+                saveWidth: { settings.setWidth($0, column: $1, for: resolution) }
+            )
+        }
+
+        let view = try panel(defaults: defaults, displaySize: screen)
+        let size = NativeViewRenderer.fittingSize(for: view, maximumSize: screen)
+        let hostX = StatusPanelColumns.leading + columns[.source] + StatusPanelColumns.spacing + 12
+        let header = CGPoint(x: hostX, y: 3 * 39 + 14)
+        let first = CGPoint(x: hostX, y: 2 * 39 + 19)
+        NativeViewRenderer.click([first, header, first, header, first, header, first], in: view, size: size)
+
+        XCTAssertEqual(opened, ["node-2", "node-1", "node-10", "node-2"])
+
+        if let output = ProcessInfo.processInfo.environment["ISSUELIGHT_SORTED_PANEL_SCREENSHOT_DIR"] {
+            let directory = URL(fileURLWithPath: output, isDirectory: true)
+            try NativeViewRenderer.pngData(for: view, size: size, afterClicking: [header])
+                .write(to: directory.appendingPathComponent("Ascending.png"), options: .atomic)
+            try NativeViewRenderer.pngData(for: view, size: size, afterClicking: [header, header])
+                .write(to: directory.appendingPathComponent("Descending.png"), options: .atomic)
+        }
+
+        let columnEdge = hostX - 12 + columns[.host] - 1
+        let from = CGPoint(x: columnEdge, y: header.y)
+        let to = CGPoint(x: columnEdge + 120, y: header.y)
+        NativeViewRenderer.drag(from: from, to: to, in: view, size: size)
+        let savedHostWidth = defaults.double(forKey: "panel.screen.940x650.columnWidth.host")
+        XCTAssertEqual(savedHostWidth, columns[.host] + 120, accuracy: 1)
+
+        let fromEdge = CGPoint(x: 4, y: first.y)
+        let beyondScreen = CGPoint(x: -600, y: first.y)
+        NativeViewRenderer.drag(from: fromEdge, to: beyondScreen, in: view, size: size)
+        let reopenedDefaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let reopened = try panel(defaults: reopenedDefaults, displaySize: screen)
+        let reopenedSize = NativeViewRenderer.fittingSize(for: reopened, maximumSize: screen)
+        XCTAssertEqual(reopenedSize.width, screen.width - 24, accuracy: 1)
+        XCTAssertEqual(reopenedDefaults.double(forKey: "panel.screen.940x650.width"), reopenedSize.width, accuracy: 1)
+
+        let reopenedColumns = StatusPanelColumns(
+            sourceNames: sourceNames.values, issues: issues, textScale: 1,
+            availableWidth: screen.width - 24, preferredWidth: reopenedSize.width,
+            overrides: [.host: savedHostWidth]
+        )
+        let reopenedEdge = StatusPanelColumns.leading + reopenedColumns[.source] + StatusPanelColumns.spacing
+            + reopenedColumns[.host] - 1
+        NativeViewRenderer.drag(
+            from: CGPoint(x: reopenedEdge, y: header.y),
+            to: CGPoint(x: reopenedEdge - 40, y: header.y),
+            in: reopened, size: reopenedSize
+        )
+        let editedHostWidth = reopenedDefaults.double(forKey: "panel.screen.940x650.columnWidth.host")
+        XCTAssertEqual(editedHostWidth, savedHostWidth - 40, accuracy: 1)
+
+        let largerScreen = CGSize(width: 1200, height: 800)
+        let largerPanel = try panel(defaults: reopenedDefaults, displaySize: largerScreen)
+        let inheritedSize = NativeViewRenderer.fittingSize(for: largerPanel, maximumSize: largerScreen)
+        XCTAssertEqual(inheritedSize.width, reopenedSize.width, accuracy: 1)
+        XCTAssertNil(reopenedDefaults.object(forKey: "panel.screen.1200x800.width"))
+        NativeViewRenderer.drag(from: fromEdge, to: beyondScreen, in: largerPanel, size: inheritedSize)
+        XCTAssertEqual(reopenedDefaults.double(forKey: "panel.screen.1200x800.width"), largerScreen.width - 24, accuracy: 1)
+        XCTAssertEqual(reopenedDefaults.double(forKey: "panel.screen.1200x800.columnWidth.host"), editedHostWidth, accuracy: 1)
+        XCTAssertEqual(reopenedDefaults.double(forKey: "panel.screen.940x650.width"), reopenedSize.width, accuracy: 1)
+
+        let reducedWorkArea = CGSize(width: 1100, height: 730)
+        let reducedPanel = try panel(defaults: reopenedDefaults, displaySize: largerScreen, visibleSize: reducedWorkArea)
+        let reducedSize = NativeViewRenderer.fittingSize(for: reducedPanel, maximumSize: reducedWorkArea)
+        XCTAssertEqual(reducedSize.width, reducedWorkArea.width - 24, accuracy: 1)
+        XCTAssertEqual(reopenedDefaults.double(forKey: "panel.screen.1200x800.width"), largerScreen.width - 24, accuracy: 1)
+    }
+
+    func testWidthSettingsChooseTheNearestSmallerProfileAndKeepCustomProfilesIndependent() throws {
+        let suite = "IssueLight.DisplayWidths.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(710, forKey: "panel.width")
+        defaults.set(104, forKey: "panel.columnWidth.host")
+        let small = try XCTUnwrap(StatusPanelResolution(size: CGSize(width: 1280, height: 720)))
+        let medium = try XCTUnwrap(StatusPanelResolution(size: CGSize(width: 1280, height: 800)))
+        let large = try XCTUnwrap(StatusPanelResolution(size: CGSize(width: 1920, height: 1080)))
+        let larger = try XCTUnwrap(StatusPanelResolution(size: CGSize(width: 2560, height: 1440)))
+        let settings = StatusPanelWidthSettings(defaults: defaults)
+
+        settings.setWidth(800, column: nil, for: small)
+        settings.setWidth(110, column: .host, for: small)
+        settings.setWidth(1200, column: nil, for: large)
+        XCTAssertEqual(settings.widths(for: medium), StatusPanelWidths(panel: 800, columns: [.host: 110]))
+        XCTAssertEqual(settings.widths(for: larger), StatusPanelWidths(panel: 1200, columns: [.host: 110]))
+        settings.setWidth(130, column: .host, for: medium)
+        settings.setWidth(170, column: .host, for: small)
+
+        let reloaded = StatusPanelWidthSettings(defaults: defaults)
+        XCTAssertEqual(reloaded.widths(for: small), StatusPanelWidths(panel: 800, columns: [.host: 170]))
+        XCTAssertEqual(reloaded.widths(for: medium), StatusPanelWidths(panel: 800, columns: [.host: 130]))
+        XCTAssertEqual(reloaded.widths(for: large), StatusPanelWidths(panel: 1200, columns: [.host: 110]))
+        reloaded.setWidth(0, column: .host, for: medium)
+        reloaded.setWidth(0, column: nil, for: medium)
+        XCTAssertEqual(StatusPanelWidthSettings(defaults: defaults).widths(for: medium), StatusPanelWidths())
+
+        let smallest = try XCTUnwrap(StatusPanelResolution(size: CGSize(width: 1024, height: 768)))
+        XCTAssertEqual(reloaded.widths(for: smallest), StatusPanelWidths(panel: 710, columns: [.host: 104]))
     }
 
     func testDesktopNotificationSwitchHandlesGrantDisableAndSystemSettings() throws {
@@ -520,7 +658,14 @@ final class StatusMenuInteractionTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let colors = PanelColorSettings(defaults: defaults)
-        colors.setColor(Color(nsColor: .systemTeal), for: .warning)
+        defaults.set(["warning": 0xFFFF00], forKey: "panel.colors")
+        let oldColors = PanelColorSettings(defaults: defaults)
+        XCTAssertEqual(NSColor(oldColors.palette.rowColor(for: .warning)).alphaComponent, 0.09, accuracy: 0.01)
+        colors.setColor(Color(nsColor: .systemTeal.withAlphaComponent(0.42)), for: .warning)
+        colors.setHoverColor(Color(nsColor: .systemBlue.withAlphaComponent(0.31)))
+        XCTAssertEqual(NSColor(colors.palette.rowColor(for: .warning)).alphaComponent, 0.42, accuracy: 0.005)
+        XCTAssertEqual(NSColor(colors.palette.hoverColor).alphaComponent, 0.31, accuracy: 0.005)
+        XCTAssertEqual(NSColor(colors.palette.color(for: .warning)).alphaComponent, 1, accuracy: 0.005)
         XCTAssertNotEqual(colors.palette, PanelPalette())
         XCTAssertEqual(PanelColorSettings(defaults: defaults).palette, colors.palette)
         XCTAssertEqual(colors.palette.color(for: .critical), PanelPalette().color(for: .critical))
@@ -550,7 +695,8 @@ final class StatusMenuInteractionTests: XCTestCase {
         NativeViewRenderer.click(CGPoint(x: 665, y: 253), in: view, size: size)
         XCTAssertTrue(nativePicker.isVisible)
         nativePicker.orderOut(nil)
-        NativeViewRenderer.click(CGPoint(x: 110, y: 118), in: view, size: size)
+        XCTAssertTrue(nativePicker.showsAlpha)
+        NativeViewRenderer.click(CGPoint(x: 110, y: 73), in: view, size: size)
         XCTAssertEqual(colors.palette, PanelPalette())
         XCTAssertEqual(PanelColorSettings(defaults: defaults).palette, PanelPalette())
     }
@@ -668,7 +814,7 @@ final class StatusMenuInteractionTests: XCTestCase {
         NativeViewRenderer.click(CGPoint(x: 300, y: 19), in: view, size: fittedSize)
         let visibleMenuIssues = [hiddenIssue, selectedIssue].filter(filters.includesHost)
 
-        XCTAssertEqual(fittedSize.height, 88, accuracy: 1)
+        XCTAssertEqual(fittedSize.height, 117, accuracy: 1)
         XCTAssertEqual(openedIssueID, selectedIssue.id)
         XCTAssertEqual(MenuBarIssueCounts(issues: visibleMenuIssues).compactText, "W:1")
     }
@@ -720,7 +866,7 @@ final class StatusMenuInteractionTests: XCTestCase {
             maximumSize: CGSize(width: 720, height: 520)
         )
 
-        XCTAssertEqual(fittedSize.height, 88, accuracy: 1)
+        XCTAssertEqual(fittedSize.height, 117, accuracy: 1)
     }
 
     func testActionErrorCanBeDismissedWithoutAWindowModal() {

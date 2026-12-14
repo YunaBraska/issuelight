@@ -65,8 +65,8 @@ provider confirms the command.
 - `MENU-006` The first row of the menu panel MUST let a person find an issue by
   its host, service, summary, or source without performing network or storage
   work.
-- `MENU-007` Every issue row MUST remain a compact single line and identify its
-  source even when only one source is configured.
+- `MENU-007` Every issue row MUST remain compact, wrap text to at most two
+  lines, and identify its source even when only one source is configured.
 - `MENU-008` Recheck, acknowledgement, and downtime MUST be direct row actions
   when the provider supports them. Unsupported or already-covered actions MUST
   be disabled.
@@ -92,10 +92,16 @@ provider confirms the command.
   temporarily including them in the panel and counters for the selected source.
   Both views MUST edit the same saved conditions. Pattern editing stays in
   source settings.
+- `MENU-014` Panel and column widths MUST persist per effective display
+  resolution. An unconfigured resolution inherits the closest smaller saved
+  layout, ordered by width and then height. If none exists, use saved global
+  widths or automatic sizing. Its first edit saves an independent layout.
+  The panel MUST fit within the screen’s current visible area.
 
 ### Notifications
 
-- `NOTIFY-001` Notifications MUST be disabled by default. IssueLight MUST ask
+- `NOTIFY-001` Sources MUST default to all actionable notification states.
+  Delivery requires the global switch and macOS permission. IssueLight MUST ask
   macOS for notification access when the user turns on the switch in General.
   The switch MUST show On only with macOS permission. If permission is missing
   after the request, IssueLight MUST open Notifications in System Settings.
@@ -109,10 +115,9 @@ provider confirms the command.
   source, MUST NOT repeat unchanged issues, and MUST remove the delivered
   source summary after full recovery, source removal, source disablement, or
   policy disablement.
-- `NOTIFY-004` Banner content MUST NOT contain source names, host names, service
-  names, provider output, credentials, or navigation URLs. Critical summaries
-  MAY use an active interruption level. Other summaries MUST be passive. No
-  IssueLight notification may request a sound.
+- `NOTIFY-004` Banner content MUST identify the highest-severity changed issue
+  by host, state, service when present, source, and monitoring output. It MUST
+  NOT include stored credentials or navigation metadata or request a sound.
 - `NOTIFY-005` A notification click MUST use the same provider-built web target
   and direct-first SSH-tunnel behavior as an issue-row click. Navigation
   targets MUST remain in memory and MUST NOT be added to notification metadata.
@@ -132,4 +137,5 @@ provider confirms the command.
 | REF-001 | Icinga snapshot loader | Shared transport tests and a real Icinga 2 Basic-auth query both pass; a 5,000-problem synthetic Icinga response traverses request handling, decoding, provider-neutral mapping, and sorting under a five-second regression limit |
 | REF-002..006 | app refresh model | App-model tests cover initial and manual refresh, replacement cancellation, stale retention, and source removal with persisted source and Keychain boundaries; an installed signed app retained its last successful Icinga snapshot after exact password revocation and exposed the missing credential after relaunch |
 | MENU-001..011 | running menu-bar app | Empty setup, loading, deterministic two-problem, compact source-failure row, recovery, and all-paused states pass automated rendering; pointer tests exercise Settings, row opening, all three quick actions, and inline error dismissal; successful actions have a model-level no-modal regression test; filter tests cover persistence and source removal; an installed review app connects to the real Icinga lab; the searchable 5,000-row menu panel renders lazily within five seconds |
-| NOTIFY-001..007 | notification coordinator and settings | Coordinator tests cover explicit permission, first-snapshot suppression, new issues, threshold crossings, escalation, deduplication, recovery, disablement, deleted-source policy cleanup, startup lifecycle, private content, and navigation through the shared web-access path; screenshot tests render the production notification settings |
+| MENU-014 | native menu panel and local preferences | Pointer and layout tests cover panel and column resizing, relaunch, inheritance, and independent profiles across effective screen sizes |
+| NOTIFY-001..007 | notification coordinator and settings | Coordinator tests cover explicit permission, first-snapshot suppression, new issues, threshold crossings, escalation, deduplication, recovery, disablement, deleted-source policy cleanup, startup lifecycle, detailed banner content, and navigation through the shared web-access path; screenshot tests render the production notification settings |
