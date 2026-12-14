@@ -59,8 +59,7 @@ final class IssueNotificationPolicyStore: ObservableObject {
         policies = Dictionary(
             uniqueKeysWithValues: stored.compactMap { identifier, rawValue in
                 guard let sourceID = UUID(uuidString: identifier),
-                      let policy = IssueNotificationPolicy(rawValue: rawValue),
-                      policy != .disabled else {
+                      let policy = IssueNotificationPolicy(rawValue: rawValue) else {
                     return nil
                 }
                 return (sourceID, policy)
@@ -69,15 +68,12 @@ final class IssueNotificationPolicyStore: ObservableObject {
     }
 
     func policy(for sourceID: UUID) -> IssueNotificationPolicy {
-        policies[sourceID] ?? .disabled
+        policies[sourceID] ?? .allAttentionStates
     }
 
     func set(_ policy: IssueNotificationPolicy, for sourceID: UUID) {
-        if policy == .disabled {
-            policies[sourceID] = nil
-        } else {
-            policies[sourceID] = policy
-        }
+        guard self.policy(for: sourceID) != policy else { return }
+        policies[sourceID] = policy == .allAttentionStates ? nil : policy
         persist()
     }
 
@@ -103,7 +99,6 @@ final class IssueNotificationPolicyStore: ObservableObject {
 struct IssueNotificationSummary: Equatable {
     let identifier: String
     let issueCount: Int
-    let highestSeverity: MonitoringSeverity
     let issueForNavigation: MonitoringIssue
 }
 
@@ -182,7 +177,6 @@ struct IssueNotificationPlanner {
             summary: IssueNotificationSummary(
                 identifier: identifier,
                 issueCount: changedIssues.count,
-                highestSeverity: navigationIssue.severity,
                 issueForNavigation: navigationIssue
             ),
             removesDeliveredSummary: false
@@ -217,17 +211,12 @@ enum IssueNotificationAuthorization: Equatable {
     case denied
 }
 
-enum IssueNotificationInterruption: Equatable {
-    case passive
-    case active
-}
-
 struct IssueNotificationContent: Equatable {
     let identifier: String
     let title: String
+    let subtitle: String
     let body: String
     let threadIdentifier: String
-    let interruption: IssueNotificationInterruption
 }
 
 @MainActor
@@ -274,9 +263,10 @@ final class SystemIssueNotificationCenter: NSObject, IssueNotificationCenterClie
     func deliver(_ content: IssueNotificationContent) async throws {
         let notification = UNMutableNotificationContent()
         notification.title = content.title
+        notification.subtitle = content.subtitle
         notification.body = content.body
         notification.threadIdentifier = content.threadIdentifier
-        notification.interruptionLevel = content.interruption == .active ? .active : .passive
+        notification.interruptionLevel = .active
         try await center.add(
             UNNotificationRequest(
                 identifier: content.identifier,
@@ -298,13 +288,24 @@ final class SystemIssueNotificationCenter: NSObject, IssueNotificationCenterClie
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .list]
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping @Sendable () -> Void
     ) {
-        defer { completionHandler() }
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else {
+            completionHandler()
+            return
+        }
         let identifier = response.notification.request.identifier
         Task { @MainActor [weak self] in
             self?.responseHandler?(identifier)
+            completionHandler()
         }
     }
 
@@ -562,29 +563,27 @@ final class IssueNotificationCoordinator: ObservableObject {
         for summary: IssueNotificationSummary,
         source: MonitoringSource
     ) -> IssueNotificationContent {
-        let title: String
-        if summary.issueCount == 1 {
-            title = AppLocalization.string("Neues Monitoring-Problem", locale: locale)
-        } else {
-            title = AppLocalization.string(
-                "\(summary.issueCount) neue Monitoring-Probleme",
-                locale: locale
-            )
-        }
-        if let url = navigationURL(summary.issueForNavigation) {
+        let issue = summary.issueForNavigation
+        if let url = navigationURL(issue) {
             notificationTargets[summary.identifier] = (source.id, url)
         } else {
             notificationTargets[summary.identifier] = nil
         }
+        let state = IssueFilterState(issue).localizedName(locale: locale)
+        let subtitle = [state, issue.kind == .service ? issue.displayName : nil, source.name]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+        var body = issue.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        if summary.issueCount > 1 {
+            let count = AppLocalization.string("\(summary.issueCount) neue Monitoring-Probleme", locale: locale)
+            body = body.isEmpty ? count : "\(body)\n\(count)"
+        }
         return IssueNotificationContent(
             identifier: summary.identifier,
-            title: title,
-            body: AppLocalization.string(
-                "Öffne IssueLight, um den aktuellen Status zu prüfen.",
-                locale: locale
-            ),
-            threadIdentifier: "issuelight.source.\(source.id.uuidString.lowercased())",
-            interruption: summary.highestSeverity == .critical ? .active : .passive
+            title: issue.hostName.isEmpty ? issue.displayName : issue.hostName,
+            subtitle: subtitle,
+            body: body,
+            threadIdentifier: summary.identifier
         )
     }
 

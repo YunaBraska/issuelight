@@ -169,13 +169,11 @@ final class SettingsWindowConfigurationView: NSView {
 struct PanelPalette: Equatable {
     var overrides: [String: Int] = [:]
 
+    static let hoverKey = "hover"
+
     func color(for severity: MonitoringSeverity) -> Color {
-        if let rgb = overrides[Self.key(for: severity)], (0...0xFFFFFF).contains(rgb) {
-            return Color(
-                red: Double((rgb >> 16) & 255) / 255,
-                green: Double((rgb >> 8) & 255) / 255,
-                blue: Double(rgb & 255) / 255
-            )
+        if let value = overrides[Self.key(for: severity)] {
+            return Self.decode(value, defaultOpacity: 1).opacityIndependent
         }
         switch severity {
         case .critical: return .red
@@ -183,6 +181,34 @@ struct PanelPalette: Equatable {
         case .unknown: return .purple
         case .pending: return .gray
         }
+    }
+
+    func rowColor(for severity: MonitoringSeverity, covered: Bool = false) -> Color {
+        let opacity = covered ? 0.045 : 0.09
+        if let value = overrides[Self.key(for: severity)] {
+            return Self.decode(value, defaultOpacity: opacity).color
+        }
+        return color(for: severity).opacity(opacity)
+    }
+
+    var hoverColor: Color {
+        guard let value = overrides[Self.hoverKey] else { return .secondary.opacity(0.14) }
+        return Self.decode(value, defaultOpacity: 0.14).color
+    }
+
+    // Existing overrides are 24-bit RGB. The marker distinguishes even a fully transparent RGBA value.
+    static let rgbaMarker = 1 << 32
+
+    private static func decode(_ value: Int, defaultOpacity: Double) -> (color: Color, opacityIndependent: Color) {
+        let hasAlpha = value & rgbaMarker != 0
+        let rgb = hasAlpha ? value >> 8 : value
+        let opacity = hasAlpha ? Double(value & 255) / 255 : defaultOpacity
+        let color = Color(
+            red: Double((rgb >> 16) & 255) / 255,
+            green: Double((rgb >> 8) & 255) / 255,
+            blue: Double(rgb & 255) / 255
+        )
+        return (color.opacity(opacity), color)
     }
 
     static func key(for severity: MonitoringSeverity) -> String {
@@ -211,15 +237,22 @@ final class PanelColorSettings: ObservableObject {
     }
 
     func setColor(_ color: Color, for severity: MonitoringSeverity) {
+        setColor(color, key: PanelPalette.key(for: severity))
+    }
+
+    func setHoverColor(_ color: Color) {
+        setColor(color, key: PanelPalette.hoverKey)
+    }
+
+    private func setColor(_ color: Color, key: String) {
         guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return }
-        let components = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent]
+        let components = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent]
         guard components.allSatisfy(\.isFinite) else { return }
-        let packed = components.reduce(0) { partial, component in
+        let rgba = components.reduce(0) { partial, component in
             (partial << 8) | Int((255 * min(1, max(0, component))).rounded())
-        }
-        let key = PanelPalette.key(for: severity)
-        guard palette.overrides[key] != packed else { return }
-        palette.overrides[key] = packed
+        } | PanelPalette.rgbaMarker
+        guard palette.overrides[key] != rgba else { return }
+        palette.overrides[key] = rgba
         defaults.set(palette.overrides, forKey: Self.key)
     }
 
@@ -283,6 +316,14 @@ struct GeneralSettingsView: View {
                 colorPicker("Warnung", severity: .warning)
                 colorPicker("Unbekannt", severity: .unknown)
                 colorPicker("Ausstehend", severity: .pending)
+                ColorPicker(
+                    AppLocalization.string("Zeilenhervorhebung", locale: locale),
+                    selection: Binding(
+                        get: { panelColors.palette.hoverColor },
+                        set: { panelColors.setHoverColor($0) }
+                    )
+                )
+                .accessibilityIdentifier("panel-color-hover")
                 Button(AppLocalization.string("Standardfarben wiederherstellen", locale: locale)) {
                     panelColors.reset()
                 }
@@ -304,10 +345,9 @@ struct GeneralSettingsView: View {
         ColorPicker(
             AppLocalization.string(label, locale: locale),
             selection: Binding(
-                get: { panelColors.palette.color(for: severity) },
+                get: { panelColors.palette.rowColor(for: severity) },
                 set: { panelColors.setColor($0, for: severity) }
-            ),
-            supportsOpacity: false
+            )
         )
         .accessibilityIdentifier("panel-color-\(PanelPalette.key(for: severity))")
     }

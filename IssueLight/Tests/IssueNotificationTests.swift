@@ -39,7 +39,7 @@ final class IssueNotificationTests: XCTestCase {
         let summary = try XCTUnwrap(changed.summary)
         XCTAssertEqual(summary.identifier, "issuelight.source.\(source.uuidString.lowercased())")
         XCTAssertEqual(summary.issueCount, 2)
-        XCTAssertEqual(summary.highestSeverity, .critical)
+        XCTAssertEqual(summary.issueForNavigation.severity, .critical)
         XCTAssertEqual(summary.issueForNavigation, critical)
         XCTAssertNil(unchanged.summary)
         XCTAssertFalse(unchanged.removesDeliveredSummary)
@@ -63,7 +63,7 @@ final class IssueNotificationTests: XCTestCase {
             policy: .criticalOnly
         )
 
-        XCTAssertEqual(escalated.summary?.highestSeverity, .critical)
+        XCTAssertEqual(escalated.summary?.issueForNavigation.severity, .critical)
         XCTAssertNil(unchanged.summary)
     }
 
@@ -79,7 +79,7 @@ final class IssueNotificationTests: XCTestCase {
             policy: .allAttentionStates
         )
         XCTAssertEqual(plan.summary?.issueCount, 1)
-        XCTAssertEqual(plan.summary?.highestSeverity, .warning)
+        XCTAssertEqual(plan.summary?.issueForNavigation.severity, .warning)
         XCTAssertEqual(plan.summary?.issueForNavigation, newWarning)
     }
 
@@ -119,7 +119,7 @@ final class IssueNotificationTests: XCTestCase {
             policy: .warningAndCritical
         )
 
-        XCTAssertEqual(escalated.summary?.highestSeverity, .critical)
+        XCTAssertEqual(escalated.summary?.issueForNavigation.severity, .critical)
         XCTAssertNil(unchanged.summary)
     }
 
@@ -180,8 +180,19 @@ final class IssueNotificationTests: XCTestCase {
         let reloaded = IssueNotificationPolicyStore(defaults: defaults)
         reloaded.reconcile(sourceIDs: [second])
 
-        XCTAssertEqual(reloaded.policy(for: first), .disabled)
+        XCTAssertEqual(reloaded.policy(for: first), .allAttentionStates)
         XCTAssertEqual(reloaded.policy(for: second), .allAttentionStates)
+    }
+
+    func testNewSourcesNotifyByDefaultAndExplicitOffSurvivesRelaunch() {
+        let suiteName = "IssueNotificationDefaultsTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let source = sourceID()
+        let store = IssueNotificationPolicyStore(defaults: defaults)
+        XCTAssertEqual(store.policy(for: source), .allAttentionStates)
+        store.set(.disabled, for: source)
+        XCTAssertEqual(IssueNotificationPolicyStore(defaults: defaults).policy(for: source), .disabled)
     }
 
     func testUnauthoritativeEmptySourceListDoesNotEraseStoredPolicy() {
@@ -217,7 +228,7 @@ final class IssueNotificationTests: XCTestCase {
         XCTAssertEqual(coordinator.authorization, .authorized)
     }
 
-    func testCoordinatorRequestsPermissionOnlyAfterExplicitOptInAndKeepsContentPrivate() async throws {
+    func testCoordinatorRequestsPermissionOnlyAfterExplicitOptInAndDeliversProblemDetails() async throws {
         let suiteName = "IssueNotificationCoordinatorTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -253,10 +264,9 @@ final class IssueNotificationTests: XCTestCase {
 
         XCTAssertEqual(client.authorizationRequests, 1)
         let delivered = try XCTUnwrap(client.delivered.first)
-        XCTAssertFalse(delivered.title.contains("private-host"))
-        XCTAssertFalse(delivered.body.contains("private-host"))
-        XCTAssertNil(delivered.title.range(of: "Production", options: .caseInsensitive))
-        XCTAssertEqual(delivered.interruption, .active)
+        XCTAssertEqual(delivered.title, "private-host")
+        XCTAssertTrue(delivered.body.contains("private output"))
+        XCTAssertEqual(delivered.subtitle, "Critical · Disk · Production")
     }
 
     func testSwitchStaysOffWhilePermissionRequestIsPending() async {
