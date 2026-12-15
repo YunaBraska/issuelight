@@ -139,6 +139,7 @@ struct NagiosCoreSnapshotDecoder {
             stateChangedAt: object.lastStateChange.flatMap {
                 $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil
             },
+            nextCheckAt: object.checksEnabled == false ? nil : object.nextCheck?.date(secondsPerUnit: 0.001),
             checkAttempt: object.currentAttempt.flatMap { $0 > 0 ? $0 : nil },
             maxCheckAttempts: object.maxAttempts.flatMap { $0 > 0 ? $0 : nil },
             isAcknowledged: object.problemHasBeenAcknowledged ?? false,
@@ -209,6 +210,7 @@ struct NagiosServiceData: Decodable {
 }
 
 struct NagiosStatusObject: Decodable {
+    let checksEnabled: Bool?
     let currentAttempt: Int?
     let description: String?
     let hostName: String?
@@ -216,6 +218,7 @@ struct NagiosStatusObject: Decodable {
     let lastStateChange: Int?
     let maxAttempts: Int?
     let name: String?
+    let nextCheck: ScheduledCheckTimestamp?
     let notificationsEnabled: Bool?
     let pluginOutput: String?
     let problemHasBeenAcknowledged: Bool?
@@ -224,6 +227,7 @@ struct NagiosStatusObject: Decodable {
     let stateType: Int?
 
     enum CodingKeys: String, CodingKey {
+        case checksEnabled = "checks_enabled"
         case currentAttempt = "current_attempt"
         case description
         case hostName = "host_name"
@@ -231,6 +235,7 @@ struct NagiosStatusObject: Decodable {
         case lastStateChange = "last_state_change"
         case maxAttempts = "max_attempts"
         case name
+        case nextCheck = "next_check"
         case notificationsEnabled = "notifications_enabled"
         case pluginOutput = "plugin_output"
         case problemHasBeenAcknowledged = "problem_has_been_acknowledged"

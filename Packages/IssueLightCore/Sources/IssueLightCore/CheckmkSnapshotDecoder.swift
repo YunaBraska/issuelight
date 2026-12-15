@@ -116,6 +116,7 @@ struct CheckmkSnapshotDecoder {
             stateChangedAt: details.lastStateChange.flatMap {
                 $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil
             },
+            nextCheckAt: details.activeChecksEnabled == 0 ? nil : details.nextCheck?.date(),
             checkAttempt: details.currentAttempt.flatMap { $0 > 0 ? $0 : nil },
             maxCheckAttempts: details.maxCheckAttempts.flatMap { $0 > 0 ? $0 : nil },
             isAcknowledged: (details.acknowledged ?? 0) > 0,
@@ -158,6 +159,7 @@ struct CheckmkObject: Decodable {
 }
 
 struct CheckmkExtensions: Decodable {
+    let activeChecksEnabled: Int?
     let acknowledged: Int?
     let alias: String?
     let currentAttempt: Int?
@@ -169,6 +171,7 @@ struct CheckmkExtensions: Decodable {
     let lastStateChange: Int?
     let maxCheckAttempts: Int?
     let name: String?
+    let nextCheck: ScheduledCheckTimestamp?
     let notificationsEnabled: Int?
     let pluginOutput: String?
     let scheduledDowntimeDepth: Int?
@@ -177,6 +180,7 @@ struct CheckmkExtensions: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case acknowledged
+        case activeChecksEnabled = "active_checks_enabled"
         case alias
         case currentAttempt = "current_attempt"
         case description
@@ -187,6 +191,7 @@ struct CheckmkExtensions: Decodable {
         case lastStateChange = "last_state_change"
         case maxCheckAttempts = "max_check_attempts"
         case name
+        case nextCheck = "next_check"
         case notificationsEnabled = "notifications_enabled"
         case pluginOutput = "plugin_output"
         case scheduledDowntimeDepth = "scheduled_downtime_depth"

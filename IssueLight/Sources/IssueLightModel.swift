@@ -1679,9 +1679,9 @@ final class IssueLightModel: ObservableObject {
                 dismissActionError()
             }
             if let previous {
-                let severities = IssueChanges.severities(of: previous.actionableIssues)
-                let changed = IssueChanges.newOrEscalated(loadedSnapshot.actionableIssues, comparedTo: severities)
-                    .filter { $0.severity != .pending }
+                let previousIssues = IssueChanges.confirmedIssues(previous.actionableIssues)
+                let currentIssues = IssueChanges.confirmedIssues(loadedSnapshot.actionableIssues)
+                let changed = IssueChanges.newOrEscalated(currentIssues, comparedTo: IssueChanges.severities(of: previousIssues))
                 if !changed.isEmpty { menuBarEventSubject.send(.issues(changed)) }
             }
         case .failed(.cancelled):

@@ -188,7 +188,7 @@ final class CheckmkProviderTests: XCTestCase {
             recorder.append(request)
             let body: String
             if request.url?.path.contains("/host/") == true {
-                body = #"{"links":[],"id":"all","domainType":"host","title":"All hosts","value":[{"domainType":"host","id":"edge-1","title":"edge-1","links":[],"extensions":{"acknowledged":0,"alias":"Edge Router","current_attempt":2,"last_state_change":1799990000,"max_check_attempts":3,"name":"edge-1","plugin_output":"DOWN - no route\nDetails","scheduled_downtime_depth":0,"state":1}}]}"#
+                body = #"{"links":[],"id":"all","domainType":"host","title":"All hosts","value":[{"domainType":"host","id":"edge-1","title":"edge-1","links":[],"extensions":{"acknowledged":0,"alias":"Edge Router","current_attempt":2,"last_state_change":1799990000,"next_check":1800000060,"max_check_attempts":3,"name":"edge-1","plugin_output":"DOWN - no route\nDetails","scheduled_downtime_depth":0,"state":1}}]}"#
             } else {
                 body = #"{"links":[],"id":"all","domainType":"service","title":"All services","value":[{"domainType":"service","id":"edge-1-Disk /","title":"Disk /","links":[],"extensions":{"acknowledged":1,"current_attempt":1,"description":"Disk /","host_name":"edge-1","last_state_change":1799995000,"max_check_attempts":5,"plugin_output":"WARN - 85%","scheduled_downtime_depth":1,"state":1,"is_flapping":1,"notifications_enabled":0,"state_type":0,"host_scheduled_downtime_depth":1}}]}"#
             }
@@ -206,6 +206,7 @@ final class CheckmkProviderTests: XCTestCase {
             return XCTFail("Expected a loaded snapshot, got \(result)")
         }
         XCTAssertEqual(snapshot.observedAt, observedAt)
+        XCTAssertEqual(snapshot.issues.first?.nextCheckAt, observedAt.addingTimeInterval(60))
         XCTAssertEqual(snapshot.issues.count, 2)
         XCTAssertEqual(snapshot.issues[0].displayName, "Edge Router")
         XCTAssertEqual(snapshot.issues[0].severity, .critical)
@@ -225,6 +226,7 @@ final class CheckmkProviderTests: XCTestCase {
         ))
 
         let bodies = try recorder.requests.map(Self.jsonBody)
+        XCTAssertTrue(bodies.allSatisfy { ($0["columns"] as? [String])?.contains("next_check") == true })
         XCTAssertEqual(
             bodies.first?["query"] as? [String: String],
             ["op": "!=", "left": "state", "right": "0"]

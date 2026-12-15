@@ -66,7 +66,9 @@ provider confirms the command.
   its host, service, summary, or source without performing network or storage
   work.
 - `MENU-007` Every issue row MUST remain compact, wrap text to at most two
-  lines, and identify its source even when only one source is configured.
+  lines, and show its source by default. General settings MUST persist column
+  visibility independently of widths. The next check column counts down to the
+  provider's scheduled time and hides when no issue has a scheduled check.
 - `MENU-008` Recheck, acknowledgement, and downtime MUST be direct row actions
   when the provider supports them. Unsupported or already-covered actions MUST
   be disabled.
@@ -96,7 +98,8 @@ provider confirms the command.
   resolution. An unconfigured resolution inherits the closest smaller saved
   layout, ordered by width and then height. If none exists, use saved global
   widths or automatic sizing. Its first edit saves an independent layout.
-  The panel MUST fit within the screen’s current visible area.
+  The panel MUST fit within the screen’s current visible area. The table scrolls
+  horizontally when custom column widths exceed the panel.
 
 ### Notifications
 
@@ -109,7 +112,8 @@ provider confirms the command.
   preserve source policies.
 - `NOTIFY-002` The first successful snapshot in an app session MUST establish
   a baseline without notifying. A later newly actionable issue or severity
-  escalation MAY notify according to that source's selected policy. The summary
+  escalation MAY notify according to the source filters and notification policy.
+  Known soft states become eligible when the provider confirms a hard state. The summary
   counts changed issues and opens the highest-priority one.
 - `NOTIFY-003` IssueLight MUST use one stable notification identifier per
   source, MUST NOT repeat unchanged issues, and MUST remove the delivered

@@ -19,28 +19,43 @@ enum NativeViewRenderer {
         interact(points.flatMap { [(.leftMouseDown, $0), (.leftMouseUp, $0)] }, in: view, size: size)
     }
 
-    static func drag<Content: View>(from start: CGPoint, to end: CGPoint, in view: Content, size: CGSize) {
-        interact([(.leftMouseDown, start), (.leftMouseDragged, end), (.leftMouseUp, end)], in: view, size: size)
+    static func drag<Content: View>(from start: CGPoint, to end: CGPoint, in view: Content, size: CGSize, clickCount: Int = 1) {
+        interact([(.leftMouseDown, start), (.leftMouseDragged, end), (.leftMouseUp, end)], in: view, size: size, clickCount: clickCount)
+    }
+
+    static func showsResizeCursor<Content: View>(at point: CGPoint, in view: Content, size: CGSize) -> Bool {
+        withWindow(for: view, size: size) { window in
+            guard let handle = window.contentView?.hitTest(point),
+                  handle.accessibilityRole() == .slider,
+                  let event = mouseEvent(.mouseMoved, point: point, window: window, clickCount: 0) else {
+                return false
+            }
+            let previousCursor = NSCursor.current
+            defer { previousCursor.set() }
+            handle.mouseMoved(with: event)
+            return NSCursor.current == .resizeLeftRight
+        }
     }
 
     private static func interact<Content: View>(
         _ events: [(NSEvent.EventType, CGPoint)],
         in view: Content,
-        size: CGSize
+        size: CGSize,
+        clickCount: Int = 1
     ) {
-        withWindow(for: view, size: size) { send(events, to: $0) }
+        withWindow(for: view, size: size) { send(events, to: $0, clickCount: clickCount) }
     }
 
-    private static func send(_ events: [(NSEvent.EventType, CGPoint)], to window: NSWindow) {
+    private static func send(_ events: [(NSEvent.EventType, CGPoint)], to window: NSWindow, clickCount: Int = 1) {
         for (type, point) in events {
-            if let event = mouseEvent(type, point: point, window: window) {
+            if let event = mouseEvent(type, point: point, window: window, clickCount: clickCount) {
                 window.sendEvent(event)
             }
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
         }
     }
 
-    private static func mouseEvent(_ type: NSEvent.EventType, point: CGPoint, window: NSWindow) -> NSEvent? {
+    private static func mouseEvent(_ type: NSEvent.EventType, point: CGPoint, window: NSWindow, clickCount: Int) -> NSEvent? {
         NSEvent.mouseEvent(
             with: type,
             location: point,
@@ -49,7 +64,7 @@ enum NativeViewRenderer {
             windowNumber: window.windowNumber,
             context: nil,
             eventNumber: 0,
-            clickCount: 1,
+            clickCount: clickCount,
             pressure: type == .leftMouseUp ? 0 : 1
         )
     }

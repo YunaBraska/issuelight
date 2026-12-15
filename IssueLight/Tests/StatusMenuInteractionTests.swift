@@ -5,8 +5,15 @@ import XCTest
 
 @MainActor
 final class StatusMenuInteractionTests: XCTestCase {
-    func testMenuPanelWindowFitsScreenOnOpenMoveAndResize() throws {
-        let screen = try XCTUnwrap(NSScreen.main)
+    func testMenuPanelWindowFitsScreenOnOpenMoveAndResize() {
+        let screens = NSScreen.screens
+        XCTAssertFalse(screens.isEmpty)
+        for screen in screens {
+            assertPanelPlacement(on: screen)
+        }
+    }
+
+    private func assertPanelPlacement(on screen: NSScreen) {
         let visible = screen.visibleFrame
         let initial = NSRect(x: visible.minX - 100, y: visible.midY, width: 300, height: 100)
         let window = NSWindow(contentRect: initial, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -409,6 +416,7 @@ final class StatusMenuInteractionTests: XCTestCase {
             severity: .critical,
             summary: "CRITICAL: the replication queue has exceeded its safe operating threshold for twelve minutes. The replica is 532 MB behind the primary.",
             stateChangedAt: Date(timeIntervalSinceNow: -180),
+            nextCheckAt: Date(timeIntervalSinceNow: 195),
             checkAttempt: 3,
             maxCheckAttempts: 4,
             isAcknowledged: false,
@@ -532,13 +540,15 @@ final class StatusMenuInteractionTests: XCTestCase {
 
         let columnEdge = hostX - 12 + columns[.host] - 1
         let from = CGPoint(x: columnEdge, y: header.y)
-        let to = CGPoint(x: columnEdge + 120, y: header.y)
+        let to = CGPoint(x: columnEdge + 440, y: header.y)
+        XCTAssertTrue(NativeViewRenderer.showsResizeCursor(at: from, in: view, size: size))
         NativeViewRenderer.drag(from: from, to: to, in: view, size: size)
         let savedHostWidth = defaults.double(forKey: "panel.screen.940x650.columnWidth.host")
-        XCTAssertEqual(savedHostWidth, columns[.host] + 120, accuracy: 1)
+        XCTAssertEqual(savedHostWidth, columns[.host] + 440, accuracy: 1)
 
         let fromEdge = CGPoint(x: 4, y: first.y)
         let beyondScreen = CGPoint(x: -600, y: first.y)
+        XCTAssertTrue(NativeViewRenderer.showsResizeCursor(at: fromEdge, in: view, size: size))
         NativeViewRenderer.drag(from: fromEdge, to: beyondScreen, in: view, size: size)
         let reopenedDefaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         let reopened = try panel(defaults: reopenedDefaults, displaySize: screen)
@@ -556,7 +566,7 @@ final class StatusMenuInteractionTests: XCTestCase {
         NativeViewRenderer.drag(
             from: CGPoint(x: reopenedEdge, y: header.y),
             to: CGPoint(x: reopenedEdge - 40, y: header.y),
-            in: reopened, size: reopenedSize
+            in: reopened, size: reopenedSize, clickCount: 2
         )
         let editedHostWidth = reopenedDefaults.double(forKey: "panel.screen.940x650.columnWidth.host")
         XCTAssertEqual(editedHostWidth, savedHostWidth - 40, accuracy: 1)
@@ -576,6 +586,18 @@ final class StatusMenuInteractionTests: XCTestCase {
         let reducedSize = NativeViewRenderer.fittingSize(for: reducedPanel, maximumSize: reducedWorkArea)
         XCTAssertEqual(reducedSize.width, reducedWorkArea.width - 24, accuracy: 1)
         XCTAssertEqual(reopenedDefaults.double(forKey: "panel.screen.1200x800.width"), largerScreen.width - 24, accuracy: 1)
+    }
+
+    func testManualColumnsKeepTheirWidthsWhenTheTableNeedsHorizontalScrolling() {
+        let columns = StatusPanelColumns(
+            sourceNames: ["Office"], issues: [], textScale: 1, availableWidth: 1000,
+            preferredWidth: 550, overrides: [.host: 310, .message: 340]
+        )
+
+        XCTAssertEqual(columns.panelWidth, 550)
+        XCTAssertEqual(columns[.host], 310)
+        XCTAssertEqual(columns[.message], 340)
+        XCTAssertGreaterThan(columns.tableWidth, columns.panelWidth)
     }
 
     func testWidthSettingsChooseTheNearestSmallerProfileAndKeepCustomProfilesIndependent() throws {
@@ -699,6 +721,70 @@ final class StatusMenuInteractionTests: XCTestCase {
         NativeViewRenderer.click(CGPoint(x: 110, y: 73), in: view, size: size)
         XCTAssertEqual(colors.palette, PanelPalette())
         XCTAssertEqual(PanelColorSettings(defaults: defaults).palette, PanelPalette())
+    }
+
+    func testGeneralSettingsCheckboxPersistsColumnVisibility() throws {
+        let suite = "IssueLight.ColumnVisibility.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let settings = GeneralSettingsView(
+            languageSettings: AppLanguageSettings(selection: .system),
+            notificationCoordinator: IssueNotificationCoordinator(
+                policyStore: IssueNotificationPolicyStore(defaults: defaults),
+                notificationCenter: RecordingNotificationCenterClient(),
+                locale: Locale(identifier: "en")
+            )
+        )
+        .defaultAppStorage(defaults)
+        .environment(\.locale, Locale(identifier: "en"))
+        .environment(\.colorScheme, .light)
+        let size = CGSize(width: 720, height: 620)
+        if let directory = ProcessInfo.processInfo.environment["ISSUELIGHT_NOTIFICATION_SCREENSHOT_DIR"] {
+            try NativeViewRenderer.pngData(for: settings, size: size)
+                .write(to: URL(fileURLWithPath: directory).appendingPathComponent("Table-Columns.png"))
+        }
+
+        let hostCheckbox = CGPoint(x: 206, y: 112)
+        NativeViewRenderer.click(hostCheckbox, in: settings, size: size)
+        let saved = try XCTUnwrap(UserDefaults(suiteName: suite))
+        XCTAssertEqual(saved.object(forKey: "panel.column.host.visible") as? Bool, false)
+        NativeViewRenderer.click(hostCheckbox, in: settings, size: size)
+        XCTAssertEqual(saved.object(forKey: "panel.column.host.visible") as? Bool, true)
+    }
+
+    func testNextCheckColumnUsesScheduledIssuesAndSortsUndatedChecksLast() {
+        let sourceID = UUID()
+        func issue(_ name: String, nextCheck: Date?) -> MonitoringIssue {
+            MonitoringIssue(
+                sourceID: sourceID, nativeID: name, kind: .host, hostName: name,
+                serviceName: nil, displayName: name, severity: .critical, summary: "Down",
+                nextCheckAt: nextCheck, isAcknowledged: false, isInDowntime: false
+            )
+        }
+
+        let unscheduled = issue("Not scheduled", nextCheck: nil)
+        let later = issue("Later", nextCheck: Date(timeIntervalSince1970: 1_800_000_120))
+        let earlier = issue("Earlier", nextCheck: Date(timeIntervalSince1970: 1_800_000_060))
+        let entries = [unscheduled, later, earlier]
+        let normal = StatusPanelColumns(sourceNames: ["Office"], issues: entries, textScale: 1, availableWidth: 1000)
+        XCTAssertTrue(normal.visible.contains(.nextCheck))
+        let hidden = StatusPanelColumns(
+            sourceNames: ["Office"], issues: entries, textScale: 1, availableWidth: 1000,
+            overrides: [.message: 340], hiddenColumns: [.host, .message, .nextCheck]
+        )
+        XCTAssertEqual(hidden.visible, [.source])
+        let unavailable = StatusPanelColumns(
+            sourceNames: ["Office"], issues: [unscheduled], textScale: 1, availableWidth: 1000,
+            overrides: [.nextCheck: 105]
+        )
+        XCTAssertFalse(unavailable.visible.contains(.nextCheck))
+
+        var sort = StatusPanelSort()
+        sort.click(.nextCheck)
+        XCTAssertEqual(sort.rows(entries, sourceNames: [:]), [earlier, later, unscheduled])
+        sort.click(.nextCheck)
+        XCTAssertEqual(sort.rows(entries, sourceNames: [:]), [later, earlier, unscheduled])
     }
 
     func testSourceSettingsShowOnlyTheSelectedSourcesNotificationPolicy() async throws {

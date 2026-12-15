@@ -108,6 +108,10 @@ struct IssueNotificationPlan: Equatable {
 }
 
 enum IssueChanges {
+    static func confirmedIssues(_ actionableIssues: [MonitoringIssue]) -> [MonitoringIssue] {
+        actionableIssues.filter { $0.severity != .pending && $0.activity.isSoftState != true }
+    }
+
     static func severities(of issues: [MonitoringIssue]) -> [String: MonitoringSeverity] {
         Dictionary(issues.map { ($0.id, $0.severity) }, uniquingKeysWith: max)
     }
@@ -126,6 +130,7 @@ struct IssueNotificationPlanner {
         var eligibleSeverities: [String: MonitoringSeverity]
         var summarizedSeverities: [String: MonitoringSeverity] = [:]
         var policy: IssueNotificationPolicy
+        var sourceFilter: SourceIssueFilter?
     }
 
     private var states: [UUID: SourceState] = [:]
@@ -133,7 +138,8 @@ struct IssueNotificationPlanner {
     mutating func update(
         sourceID: UUID,
         actionableIssues: [MonitoringIssue],
-        policy: IssueNotificationPolicy
+        policy: IssueNotificationPolicy,
+        sourceFilter: SourceIssueFilter? = nil
     ) -> IssueNotificationPlan {
         let identifier = Self.identifier(for: sourceID)
         if policy == .disabled {
@@ -141,12 +147,15 @@ struct IssueNotificationPlanner {
             return IssueNotificationPlan(summary: nil, removesDeliveredSummary: removesSummary)
         }
 
-        let eligibleIssues = actionableIssues.filter { policy.includes($0.severity) }
+        let confirmed = IssueChanges.confirmedIssues(actionableIssues)
+            .filter { policy.includes($0.severity) }
+        let eligibleIssues = sourceFilter?.retainingVisibleIssues(confirmed) ?? confirmed
         let eligibleSeverities = IssueChanges.severities(of: eligibleIssues)
         guard var state = states[sourceID] else {
             states[sourceID] = SourceState(
                 eligibleSeverities: eligibleSeverities,
-                policy: policy
+                policy: policy,
+                sourceFilter: sourceFilter
             )
             return IssueNotificationPlan(summary: nil, removesDeliveredSummary: false)
         }
@@ -155,12 +164,16 @@ struct IssueNotificationPlanner {
             let removesSummary = !state.summarizedSeverities.isEmpty
             states[sourceID] = SourceState(
                 eligibleSeverities: eligibleSeverities,
-                policy: policy
+                policy: policy,
+                sourceFilter: sourceFilter
             )
             return IssueNotificationPlan(summary: nil, removesDeliveredSummary: removesSummary)
         }
 
-        let changedIssues = IssueChanges.newOrEscalated(eligibleIssues, comparedTo: state.eligibleSeverities)
+        let changedIssues = state.sourceFilter == sourceFilter
+            ? IssueChanges.newOrEscalated(eligibleIssues, comparedTo: state.eligibleSeverities)
+            : []
+        state.sourceFilter = sourceFilter
         state.eligibleSeverities = eligibleSeverities
         guard let navigationIssue = changedIssues.min(by: Self.issueOrder) else {
             let removesSummary = state.summarizedSeverities.contains { id, severity in
@@ -524,7 +537,8 @@ final class IssueNotificationCoordinator: ObservableObject {
             let plan = planner.update(
                 sourceID: source.id,
                 actionableIssues: snapshot.actionableIssues,
-                policy: policy
+                policy: policy,
+                sourceFilter: source.issueFilter
             )
             if plan.removesDeliveredSummary {
                 identifiersToRemove.append(IssueNotificationPlanner.identifier(for: source.id))

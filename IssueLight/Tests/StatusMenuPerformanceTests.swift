@@ -134,6 +134,7 @@ final class StatusMenuPerformanceTests: XCTestCase {
     private func issueFixture(count: Int) -> (issues: [MonitoringIssue], sourceNames: [UUID: String]) {
         let productionID = UUID(uuidString: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")!
         let homelabID = UUID(uuidString: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")!
+        let nextCheck = Date.now.addingTimeInterval(60)
         let issues = (0..<count).map { index in
             let sourceID = index.isMultiple(of: 2) ? productionID : homelabID
             let severity: MonitoringSeverity = index.isMultiple(of: 5) ? .warning : .critical
@@ -149,6 +150,7 @@ final class StatusMenuPerformanceTests: XCTestCase {
                     ? "CRITICAL: needle-target has failed"
                     : "\(severity == .warning ? "WARNING" : "CRITICAL"): deterministic volume fixture \(index)",
                 stateChangedAt: Date(timeIntervalSince1970: 1_794_574_720 - Double(index % 86_400)),
+                nextCheckAt: nextCheck.addingTimeInterval(Double(index % 60)),
                 checkAttempt: index % 4 + 1,
                 maxCheckAttempts: 4,
                 isAcknowledged: false,

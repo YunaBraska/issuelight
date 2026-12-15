@@ -130,6 +130,7 @@ struct ThrukSnapshotDecoder {
             stateChangedAt: object.lastStateChange.flatMap {
                 $0.value > 0 ? Date(timeIntervalSince1970: TimeInterval($0.value)) : nil
             },
+            nextCheckAt: object.activeChecksEnabled?.value == false ? nil : object.nextCheck?.date(),
             checkAttempt: object.currentAttempt?.value,
             maxCheckAttempts: object.maxCheckAttempts?.value,
             isAcknowledged: object.acknowledged?.value ?? false,
@@ -171,6 +172,7 @@ struct ThrukObjectIdentifier {
 }
 
 struct ThrukObject: Decodable {
+    let activeChecksEnabled: ThrukBoolean?
     let acknowledged: ThrukBoolean?
     let currentAttempt: ThrukInteger?
     let description: String?
@@ -182,6 +184,7 @@ struct ThrukObject: Decodable {
     let lastStateChange: ThrukInteger?
     let maxCheckAttempts: ThrukInteger?
     let name: String?
+    let nextCheck: ScheduledCheckTimestamp?
     let notificationsEnabled: ThrukBoolean?
     let peerKey: String?
     let pluginOutput: String?
@@ -191,6 +194,7 @@ struct ThrukObject: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case acknowledged
+        case activeChecksEnabled = "active_checks_enabled"
         case currentAttempt = "current_attempt"
         case description
         case hasBeenChecked = "has_been_checked"
@@ -201,6 +205,7 @@ struct ThrukObject: Decodable {
         case lastStateChange = "last_state_change"
         case maxCheckAttempts = "max_check_attempts"
         case name
+        case nextCheck = "next_check"
         case notificationsEnabled = "notifications_enabled"
         case peerKey = "peer_key"
         case pluginOutput = "plugin_output"

@@ -341,7 +341,7 @@ public struct CheckmkProvider: MonitoringProvider {
         return "\(trimmedAuthor): \(trimmedComment)"
     }
 
-    private static let activityColumns = ["has_been_checked", "is_flapping", "notifications_enabled", "state_type"]
+    private static let activityColumns = ["active_checks_enabled", "has_been_checked", "is_flapping", "notifications_enabled", "state_type"]
 
     private static let hostColumns = activityColumns + [
         "acknowledged",
@@ -349,6 +349,7 @@ public struct CheckmkProvider: MonitoringProvider {
         "current_attempt",
         "last_state_change",
         "max_check_attempts",
+        "next_check",
         "name",
         "plugin_output",
         "scheduled_downtime_depth",
@@ -363,6 +364,7 @@ public struct CheckmkProvider: MonitoringProvider {
         "host_scheduled_downtime_depth",
         "last_state_change",
         "max_check_attempts",
+        "next_check",
         "plugin_output",
         "scheduled_downtime_depth",
         "state",

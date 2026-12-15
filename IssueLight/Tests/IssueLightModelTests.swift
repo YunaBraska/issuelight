@@ -391,6 +391,66 @@ final class IssueLightModelTests: XCTestCase {
         XCTAssertNil(reducedMotionPulse.frame)
     }
 
+    func testMenuBarPulsesForNewExcludedProblemsOnlyWhenShown() async throws {
+        let script = SnapshotScript()
+        let harness = try await makeHarness(sourceCount: 1, script: script)
+        let source = harness.sources[0]
+        await harness.model.load()
+        var filter = SourceIssueFilter()
+        filter.patterns = [.init(host: "host-*")]
+        let saved = await harness.model.saveIssueFilter(filter, for: source.id)
+        XCTAssertTrue(saved)
+        let suite = "IssueLight.ExcludedPulse.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let filters = PanelFilterSettings(defaults: defaults)
+        let pulse = MenuBarPulse()
+        pulse.observe(harness.model, filters: filters)
+        let empty = MonitoringSnapshot(sourceID: source.id, observedAt: Date(), issues: [])
+        let failure = snapshot(source: source, observedAt: 2, summary: "Down")
+        for showExcluded in [false, true] {
+            filters.includesSourceExclusions = showExcluded
+            for value in [empty, failure] {
+                await script.enqueue(.result(.loaded(value)), for: source.id)
+                await harness.model.refresh(sourceID: source.id)?.value
+            }
+            XCTAssertEqual(pulse.frame?.severity, showExcluded ? .critical : nil)
+        }
+    }
+
+    func testMenuBarPulsesWhenAnUnchangedFailureBecomesHard() async throws {
+        let script = SnapshotScript()
+        let harness = try await makeHarness(sourceCount: 1, script: script)
+        let source = harness.sources[0]
+        let suite = "IssueLight.HardStatePulse.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let pulse = MenuBarPulse()
+        pulse.observe(harness.model, filters: PanelFilterSettings(defaults: defaults))
+        await harness.model.load()
+
+        func refresh(_ issues: [MonitoringIssue]) async {
+            await script.enqueue(.result(.loaded(MonitoringSnapshot(
+                sourceID: source.id, observedAt: Date(), issues: issues
+            ))), for: source.id)
+            await harness.model.refresh(sourceID: source.id)?.value
+        }
+
+        func failure(isSoft: Bool) -> MonitoringIssue {
+            MonitoringIssue(
+                sourceID: source.id, nativeID: "disk", kind: .service, hostName: "host",
+                serviceName: "Disk", displayName: "Disk", severity: .critical, summary: "Check failed",
+                isAcknowledged: false, isInDowntime: false, activity: .init(isSoftState: isSoft)
+            )
+        }
+
+        await refresh([])
+        await refresh([failure(isSoft: true)])
+        XCTAssertNil(pulse.frame)
+        await refresh([failure(isSoft: false)])
+        XCTAssertEqual(pulse.frame?.severity, .critical)
+    }
+
     func testRemovingSourceCancelsItsRefreshAndPreservesOtherSourceAndCredential() async throws {
         let script = SnapshotScript()
         let harness = try await makeHarness(sourceCount: 2, script: script)
