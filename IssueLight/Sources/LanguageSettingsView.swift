@@ -267,7 +267,7 @@ struct GeneralSettingsView: View {
     @ObservedObject var notificationCoordinator: IssueNotificationCoordinator
     @ObservedObject var panelColors: PanelColorSettings = PanelColorSettings()
     @Environment(\.locale) private var locale
-    private var columnVisibility = StatusPanelColumnVisibility()
+    var columnVisibility = StatusPanelColumnVisibility()
 
     var body: some View {
         Form {

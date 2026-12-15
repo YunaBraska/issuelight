@@ -411,7 +411,7 @@ struct StatusMenuContent: View {
     @State private var searchText = ""
     @State private var isShowingFilters = false
     @State private var sort = StatusPanelSort()
-    private var columnVisibility = StatusPanelColumnVisibility()
+    var columnVisibility = StatusPanelColumnVisibility()
     @State private var draggingWidth: CGFloat?
     @State private var draggingColumn: (column: StatusPanelColumn, width: CGFloat)?
     var body: some View {
