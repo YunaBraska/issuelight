@@ -35,7 +35,7 @@ final class Icinga2SnapshotLoaderTests: XCTestCase {
                 return Self.response(
                     request: request,
                     statusCode: 200,
-                    body: #"{"results":[{"attrs":{"acknowledgement":0,"display_name":"Router","downtime_depth":0,"flapping":true,"enable_notifications":false,"state_type":0,"last_check_result":{"output":"Host unreachable"},"name":"router-1","state":1},"name":"router-1","type":"Host"}]}"#
+                    body: #"{"results":[{"attrs":{"acknowledgement":0,"display_name":"Router","downtime_depth":0,"flapping":true,"enable_notifications":false,"next_check":1800000030.5,"state_type":0,"last_check_result":{"output":"Host unreachable"},"name":"router-1","state":1},"name":"router-1","type":"Host"}]}"#
                 )
             }
             return Self.response(
@@ -53,6 +53,7 @@ final class Icinga2SnapshotLoaderTests: XCTestCase {
         }
         XCTAssertEqual(snapshot.observedAt, observedAt)
         XCTAssertEqual(snapshot.issues.map(\.displayName), ["Router"])
+        XCTAssertEqual(snapshot.issues.first?.nextCheckAt, observedAt.addingTimeInterval(30.5))
         XCTAssertEqual(snapshot.issues.first?.activity, .init(
             isFlapping: true, notificationsEnabled: false, isSoftState: true
         ))
@@ -71,6 +72,7 @@ final class Icinga2SnapshotLoaderTests: XCTestCase {
         let serviceRequest = try XCTUnwrap(requests.first { $0.url?.path == "/v1/objects/services" })
         let serviceQuery = try XCTUnwrap(serviceRequest.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems })
         XCTAssertTrue(serviceQuery.contains(URLQueryItem(name: "joins", value: "host.downtime_depth")))
+        XCTAssertTrue(serviceQuery.contains(URLQueryItem(name: "attrs", value: "next_check")))
     }
 
     func testLoadKeepsAuthenticationFailureDistinctFromHealthySnapshot() async {
@@ -88,8 +90,8 @@ final class Icinga2SnapshotLoaderTests: XCTestCase {
             serviceBody: """
             {"results":[
               {"type":"Service","name":"edge!disk","attrs":{"name":"disk","display_name":"Disk","host_name":"edge","state":1.0,"acknowledgement":0.0,"downtime_depth":0.0}},
-              {"type":"Service","name":"edge!https","attrs":{"name":"https","display_name":"HTTPS","host_name":"edge","state":2.0,"acknowledgement":0.0,"downtime_depth":0.0,"last_check_result":null}},
-              {"type":"Service","name":"edge!backup","attrs":{"name":"backup","display_name":"Backup","host_name":"edge","state":3.0,"acknowledgement":0.0,"downtime_depth":0.0}}
+              {"type":"Service","name":"edge!https","attrs":{"name":"https","display_name":"HTTPS","host_name":"edge","next_check":{"invalid":true},"state":2.0,"acknowledgement":0.0,"downtime_depth":0.0,"last_check_result":null}},
+              {"type":"Service","name":"edge!backup","attrs":{"name":"backup","display_name":"Backup","host_name":"edge","next_check":1800000060,"enable_active_checks":false,"state":3.0,"acknowledgement":0.0,"downtime_depth":0.0}}
             ]}
             """
         )
@@ -98,6 +100,7 @@ final class Icinga2SnapshotLoaderTests: XCTestCase {
             return XCTFail("Expected a loaded snapshot, got \(result)")
         }
         XCTAssertEqual(snapshot.issues.map(\.kind), [.service, .service, .service])
+        XCTAssertTrue(snapshot.issues.allSatisfy { $0.nextCheckAt == nil })
         XCTAssertEqual(snapshot.issues.map(\.hostName), ["edge", "edge", "edge"])
         XCTAssertEqual(snapshot.issues.map(\.severity), [.critical, .unknown, .warning])
         XCTAssertEqual(snapshot.actionableIssues, snapshot.issues)

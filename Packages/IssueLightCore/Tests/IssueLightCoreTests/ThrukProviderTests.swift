@@ -163,7 +163,7 @@ final class ThrukProviderTests: XCTestCase {
         StubURLProtocol.configure(host: stubHost) { request in
             let body: String
             if request.url?.path.hasSuffix("/hosts") == true {
-                body = #"[{"acknowledged":0,"current_attempt":2,"display_name":"Edge Router","last_state_change":1799990000,"max_check_attempts":3,"name":"edge-1","peer_key":"prod","plugin_output":"DOWN - no route","scheduled_downtime_depth":0,"state":1}]"#
+                body = #"[{"acknowledged":0,"current_attempt":2,"display_name":"Edge Router","last_state_change":1799990000,"next_check":"1800000060","max_check_attempts":3,"name":"edge-1","peer_key":"prod","plugin_output":"DOWN - no route","scheduled_downtime_depth":0,"state":1}]"#
             } else {
                 body = #"[{"acknowledged":1,"current_attempt":1,"description":"Disk /","host_name":"edge-1","last_state_change":1799995000,"max_check_attempts":5,"peer_key":"prod","plugin_output":"WARNING - 85%","scheduled_downtime_depth":1,"state":1,"is_flapping":"yes","notifications_enabled":false,"state_type":"0","host_scheduled_downtime_depth":"1"}]"#
             }
@@ -181,6 +181,7 @@ final class ThrukProviderTests: XCTestCase {
             return XCTFail("Expected a loaded snapshot, got \(result)")
         }
         XCTAssertEqual(snapshot.observedAt, observedAt)
+        XCTAssertEqual(snapshot.issues.first?.nextCheckAt, observedAt.addingTimeInterval(60))
         XCTAssertEqual(snapshot.issues.count, 2)
         XCTAssertEqual(ThrukObjectIdentifier.backendID(from: snapshot.issues[0].nativeID), "prod")
         XCTAssertEqual(snapshot.issues[0].displayName, "Edge Router")

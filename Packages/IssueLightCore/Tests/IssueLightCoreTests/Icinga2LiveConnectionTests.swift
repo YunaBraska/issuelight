@@ -292,6 +292,7 @@ final class Icinga2LiveConnectionTests: XCTestCase {
         })
         XCTAssertEqual(snapshot.highestAttentionSeverity, .critical)
         snapshot.issues.forEach { assertSourceRulesForIssue($0) }
+        XCTAssertTrue(snapshot.issues.allSatisfy { $0.nextCheckAt != nil })
         XCTAssertTrue(snapshot.issues.allSatisfy { $0.activity.isFlapping == false && $0.activity.isSoftState != nil })
         _ = try await assertPendingChecksFromLiveProvider(
             provider, source: source, access: ProviderAccess(credential: .password(password)),

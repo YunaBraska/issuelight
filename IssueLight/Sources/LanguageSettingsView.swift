@@ -267,6 +267,7 @@ struct GeneralSettingsView: View {
     @ObservedObject var notificationCoordinator: IssueNotificationCoordinator
     @ObservedObject var panelColors: PanelColorSettings = PanelColorSettings()
     @Environment(\.locale) private var locale
+    var columnVisibility = StatusPanelColumnVisibility()
 
     var body: some View {
         Form {
@@ -331,6 +332,23 @@ struct GeneralSettingsView: View {
                 .accessibilityIdentifier("reset-panel-colors")
             } header: {
                 Text(verbatim: AppLocalization.string("Menüfarben", locale: locale))
+            }
+            Section {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), spacing: 12, alignment: .leading)],
+                          alignment: .leading, spacing: 8) {
+                    ForEach(StatusPanelColumn.allCases, id: \.self) { column in
+                        Toggle(
+                            AppLocalization.string(column.title, locale: locale),
+                            isOn: columnVisibility.binding(for: column)
+                        )
+                        .toggleStyle(.checkbox)
+                        .disabled(!columnVisibility.canToggle(column))
+                        .accessibilityIdentifier("panel-column-\(column.rawValue)")
+                    }
+                }
+                .padding(.vertical, 4)
+            } header: {
+                Text(verbatim: AppLocalization.string("Tabellenspalten", locale: locale))
             }
         }
         .formStyle(.grouped)

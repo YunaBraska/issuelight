@@ -53,6 +53,7 @@ public struct MonitoringIssue: Equatable, Identifiable, Sendable {
     public let severity: MonitoringSeverity
     public let summary: String
     public let stateChangedAt: Date?
+    public let nextCheckAt: Date?
     public let checkAttempt: Int?
     public let maxCheckAttempts: Int?
     public let isAcknowledged: Bool
@@ -77,6 +78,7 @@ public struct MonitoringIssue: Equatable, Identifiable, Sendable {
         severity: MonitoringSeverity,
         summary: String,
         stateChangedAt: Date? = nil,
+        nextCheckAt: Date? = nil,
         checkAttempt: Int? = nil,
         maxCheckAttempts: Int? = nil,
         isAcknowledged: Bool,
@@ -92,6 +94,7 @@ public struct MonitoringIssue: Equatable, Identifiable, Sendable {
         self.severity = severity
         self.summary = summary
         self.stateChangedAt = stateChangedAt
+        self.nextCheckAt = nextCheckAt
         self.checkAttempt = checkAttempt
         self.maxCheckAttempts = maxCheckAttempts
         self.isAcknowledged = isAcknowledged
@@ -117,6 +120,23 @@ public struct MonitoringSnapshot: Equatable, Sendable {
         self.sourceID = sourceID
         self.observedAt = observedAt
         self.issues = issues
+    }
+}
+
+struct ScheduledCheckTimestamp: Decodable {
+    private let value: Double?
+
+    init(from decoder: Decoder) {
+        let container = try? decoder.singleValueContainer()
+        let number = (try? container?.decode(Double.self))
+            ?? (try? container?.decode(String.self)).flatMap(Double.init)
+        value = number.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+    }
+
+    func date(secondsPerUnit: TimeInterval = 1) -> Date? {
+        guard let value else { return nil }
+        let date = Date(timeIntervalSince1970: value * secondsPerUnit)
+        return date < .distantFuture ? date : nil
     }
 }
 
@@ -153,6 +173,7 @@ struct Icinga2SnapshotDecoder {
                 severity: severity,
                 summary: summary(from: result.attrs.lastCheckResult?.output, fallback: result.attrs.displayName),
                 stateChangedAt: date(from: result.attrs.lastStateChange),
+                nextCheckAt: result.attrs.enableActiveChecks == false ? nil : result.attrs.nextCheck?.date(),
                 checkAttempt: positiveInteger(from: result.attrs.checkAttempt),
                 maxCheckAttempts: positiveInteger(from: result.attrs.maxCheckAttempts),
                 isAcknowledged: result.attrs.acknowledgement > 0,
@@ -179,6 +200,7 @@ struct Icinga2SnapshotDecoder {
                 severity: severity,
                 summary: summary(from: result.attrs.lastCheckResult?.output, fallback: result.attrs.displayName),
                 stateChangedAt: date(from: result.attrs.lastStateChange),
+                nextCheckAt: result.attrs.enableActiveChecks == false ? nil : result.attrs.nextCheck?.date(),
                 checkAttempt: positiveInteger(from: result.attrs.checkAttempt),
                 maxCheckAttempts: positiveInteger(from: result.attrs.maxCheckAttempts),
                 isAcknowledged: result.attrs.acknowledgement > 0,
@@ -283,6 +305,7 @@ private struct IcingaAttributes: Decodable {
     let checkAttempt: Double?
     let displayName: String
     let downtimeDepth: Double
+    let enableActiveChecks: Bool?
     let enableNotifications: Bool?
     let flapping: Bool?
     let enableFlapping: Bool?
@@ -293,6 +316,7 @@ private struct IcingaAttributes: Decodable {
     let lastStateChange: Double?
     let maxCheckAttempts: Double?
     let name: String
+    let nextCheck: ScheduledCheckTimestamp?
     let state: Double
     let stateType: Double?
 
@@ -305,6 +329,7 @@ private struct IcingaAttributes: Decodable {
         case checkAttempt = "check_attempt"
         case displayName = "display_name"
         case downtimeDepth = "downtime_depth"
+        case enableActiveChecks = "enable_active_checks"
         case enableNotifications = "enable_notifications"
         case flapping
         case enableFlapping = "enable_flapping"
@@ -315,6 +340,7 @@ private struct IcingaAttributes: Decodable {
         case lastStateChange = "last_state_change"
         case maxCheckAttempts = "max_check_attempts"
         case name
+        case nextCheck = "next_check"
         case state
         case stateType = "state_type"
     }

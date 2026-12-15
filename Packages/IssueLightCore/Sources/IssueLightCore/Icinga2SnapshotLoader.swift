@@ -106,6 +106,7 @@ public final class Icinga2SnapshotLoader: @unchecked Sendable {
         "check_attempt",
         "display_name",
         "downtime_depth",
+        "enable_active_checks",
         "enable_notifications",
         "enable_flapping",
         "flapping",
@@ -114,6 +115,7 @@ public final class Icinga2SnapshotLoader: @unchecked Sendable {
         "last_state_change",
         "max_check_attempts",
         "name",
+        "next_check",
         "state",
         "state_type",
     ]

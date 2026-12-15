@@ -313,7 +313,7 @@ public struct ThrukProvider: MonitoringProvider {
         return ThrukCommand(pathComponents: path, form: form)
     }
 
-    private static let activityColumns = ["has_been_checked", "is_flapping", "notifications_enabled", "state_type"]
+    private static let activityColumns = ["active_checks_enabled", "has_been_checked", "is_flapping", "notifications_enabled", "state_type"]
 
     private static let hostColumns = activityColumns + [
         "acknowledged",
@@ -321,6 +321,7 @@ public struct ThrukProvider: MonitoringProvider {
         "display_name",
         "last_state_change",
         "max_check_attempts",
+        "next_check",
         "name",
         "peer_key",
         "plugin_output",
@@ -337,6 +338,7 @@ public struct ThrukProvider: MonitoringProvider {
         "host_scheduled_downtime_depth",
         "last_state_change",
         "max_check_attempts",
+        "next_check",
         "peer_key",
         "plugin_output",
         "scheduled_downtime_depth",

@@ -333,9 +333,21 @@ struct StatusMenuWindowPlacement: NSViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 placementPending = false
-                guard let window, let screen = window.screen ?? NSScreen.main else { return }
-                let visible = screen.visibleFrame
+                guard let window else { return }
                 let frame = window.frame
+                // During placement AppKit can still report the neighboring display.
+                var target = window.screen ?? NSScreen.main
+                var largestArea: CGFloat = 0
+                for screen in NSScreen.screens {
+                    let overlap = frame.intersection(screen.frame)
+                    let area = overlap.width * overlap.height
+                    if area > largestArea {
+                        target = screen
+                        largestArea = area
+                    }
+                }
+                guard let screen = target else { return }
+                let visible = screen.visibleFrame
                 let width = min(frame.width, visible.width)
                 let height = min(frame.height, visible.height)
                 let fitted = NSRect(
@@ -399,6 +411,7 @@ struct StatusMenuContent: View {
     @State private var searchText = ""
     @State private var isShowingFilters = false
     @State private var sort = StatusPanelSort()
+    var columnVisibility = StatusPanelColumnVisibility()
     @State private var draggingWidth: CGFloat?
     @State private var draggingColumn: (column: StatusPanelColumn, width: CGFloat)?
     var body: some View {
@@ -410,7 +423,8 @@ struct StatusMenuContent: View {
             textScale: panelTextScale,
             availableWidth: availableWidth,
             preferredWidth: draggingWidth ?? preferredWidths.panel,
-            overrides: displayedColumnWidths
+            overrides: displayedColumnWidths,
+            hiddenColumns: columnVisibility.hidden
         )
         VStack(spacing: 0) {
             HStack(spacing: 9) {
@@ -507,6 +521,9 @@ struct StatusMenuContent: View {
             draggingWidth = nil
             draggingColumn = nil
         }
+        .onChange(of: columnVisibility.hidden) { _, hidden in
+            if let column = sort.column, hidden.contains(column) { sort = StatusPanelSort() }
+        }
     }
 
     private var displayedColumnWidths: [StatusPanelColumn: CGFloat] {
@@ -516,7 +533,8 @@ struct StatusMenuContent: View {
     }
 
     private func resizeColumn(_ column: StatusPanelColumn, to width: CGFloat, finished: Bool) {
-        let bounded = max(column.minimumWidth, width)
+        let maximum = (visibleScreenSize?.width ?? 1284) - 24 - StatusPanelColumns.leading
+        let bounded = max(column.minimumWidth, min(width, maximum))
         draggingColumn = finished ? nil : (column, bounded)
         if finished { saveWidth(bounded, column) }
     }
@@ -685,11 +703,8 @@ struct StatusMenuContent: View {
                     )
                 )
             } else {
-                if columns.tableWidth > columns.panelWidth {
-                    ScrollView(.horizontal) { issueTable(columns: columns) }
-                } else {
-                    issueTable(columns: columns)
-                }
+                ScrollView(.horizontal) { issueTable(columns: columns) }
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             }
         } else if hasActiveSnapshot {
             ContentUnavailableView(
@@ -794,7 +809,7 @@ struct PanelFilterControls: View {
                         Toggle(isOn: $filters.includesSourceExclusions) {
                             HStack(spacing: 4) {
                                 Text(verbatim: AppLocalization.string("Ausgeblendete Probleme anzeigen", locale: locale))
-                                Text(verbatim: "(\(sourceExcludedCount))").foregroundStyle(.secondary)
+                                Text(verbatim: "(\(sourceExcludedCount))")
                             }
                         }
                         .toggleStyle(.checkbox)
@@ -818,7 +833,6 @@ struct PanelFilterControls: View {
                         if hiddenCount > 0 {
                             Text(verbatim: "(\(hiddenCount))")
                                 .monospacedDigit()
-                                .foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -917,7 +931,6 @@ struct PanelFilterControls: View {
                             if let sourceName = sourceNames[selection.sourceID] {
                                 Text(verbatim: sourceName)
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
                         }
@@ -992,6 +1005,7 @@ private struct StatusPanelRowHighlight: ViewModifier {
     func body(content: Content) -> some View {
         content
             .contentShape(Rectangle())
+            .foregroundStyle(.primary)
             .background {
                 palette.hoverColor.opacity(isHovered ? 1 : 0)
                     .background(palette.rowColor(for: severity, covered: covered))
@@ -1016,16 +1030,14 @@ private struct StatusPanelSourceFailureRow: View {
         HStack(spacing: 8) {
             Text(verbatim: failure.source.name)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
                 .lineLimit(2)
-                .frame(width: sourceWidth, alignment: .leading)
+                .frame(width: sourceWidth > 0 ? sourceWidth : nil, alignment: .leading)
             Text(verbatim: AppLocalization.string("Status konnte nicht geladen werden", locale: locale))
                 .font(.callout.weight(.medium))
                 .lineLimit(1)
                 .layoutPriority(1)
             Text(verbatim: failure.message)
                 .font(.callout)
-                .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -1417,8 +1429,43 @@ final class StatusPanelWidthSettings: ObservableObject {
     }
 }
 
+struct StatusPanelColumnVisibility: DynamicProperty {
+    @AppStorage("panel.column.source.visible") private var source = true
+    @AppStorage("panel.column.host.visible") private var host = true
+    @AppStorage("panel.column.service.visible") private var service = true
+    @AppStorage("panel.column.message.visible") private var message = true
+    @AppStorage("panel.column.duration.visible") private var duration = true
+    @AppStorage("panel.column.attempt.visible") private var attempt = true
+    @AppStorage("panel.column.nextCheck.visible") private var nextCheck = true
+    @AppStorage("panel.column.coverage.visible") private var coverage = true
+
+    var hidden: Set<StatusPanelColumn> {
+        Set(StatusPanelColumn.allCases.filter { !binding(for: $0).wrappedValue })
+    }
+
+    func binding(for column: StatusPanelColumn) -> Binding<Bool> {
+        switch column {
+        case .source: $source
+        case .host: $host
+        case .service: $service
+        case .message: $message
+        case .duration: $duration
+        case .attempt: $attempt
+        case .nextCheck: $nextCheck
+        case .coverage: $coverage
+        }
+    }
+
+    func canToggle(_ column: StatusPanelColumn) -> Bool {
+        guard StatusPanelColumn.basicColumns.contains(column), binding(for: column).wrappedValue else { return true }
+        return StatusPanelColumn.basicColumns.subtracting(hidden).count > 1
+    }
+}
+
 enum StatusPanelColumn: String, CaseIterable {
-    case source, host, service, message, duration, attempt, coverage
+    case source, host, service, message, duration, attempt, nextCheck, coverage
+
+    static let basicColumns: Set<Self> = [.source, .host, .message]
 
     var title: LocalizedStringResource {
         switch self {
@@ -1428,6 +1475,7 @@ enum StatusPanelColumn: String, CaseIterable {
         case .message: "Meldung"
         case .duration: "Dauer"
         case .attempt: "Versuch"
+        case .nextCheck: "Nächste Prüfung"
         case .coverage: "Status"
         }
     }
@@ -1439,6 +1487,7 @@ enum StatusPanelColumn: String, CaseIterable {
         case .service: 80
         case .message: 150
         case .duration: 58
+        case .nextCheck: 80
         case .attempt, .coverage: 55
         }
     }
@@ -1458,6 +1507,8 @@ enum StatusPanelColumn: String, CaseIterable {
             (rhs.stateChangedAt ?? .distantFuture).compare(lhs.stateChangedAt ?? .distantFuture)
         case .attempt:
             Self.compare(lhs.checkAttempt ?? 0, rhs.checkAttempt ?? 0)
+        case .nextCheck:
+            (lhs.nextCheckAt ?? .distantFuture).compare(rhs.nextCheckAt ?? .distantFuture)
         case .coverage:
             Self.compare(Self.coverage(lhs), Self.coverage(rhs))
         }
@@ -1495,7 +1546,12 @@ struct StatusPanelSort {
     func rows(_ issues: [MonitoringIssue], sourceNames: [UUID: String]) -> [MonitoringIssue] {
         guard let column else { return issues }
         let order: ComparisonResult = direction == .ascending ? .orderedAscending : .orderedDescending
-        return issues.sorted { column.compare($0, $1, sourceNames: sourceNames) == order }
+        return issues.sorted { lhs, rhs in
+            if column == .nextCheck, (lhs.nextCheckAt == nil) != (rhs.nextCheckAt == nil) {
+                return lhs.nextCheckAt != nil
+            }
+            return column.compare(lhs, rhs, sourceNames: sourceNames) == order
+        }
     }
 }
 
@@ -1518,15 +1574,21 @@ struct StatusPanelColumns {
         textScale: CGFloat,
         availableWidth: CGFloat,
         preferredWidth: CGFloat = 0,
-        overrides: [StatusPanelColumn: CGFloat] = [:]
+        overrides: [StatusPanelColumn: CGFloat] = [:],
+        hiddenColumns: Set<StatusPanelColumn> = []
     ) {
         var visible: [StatusPanelColumn] = [.source, .host]
         let services = issues.lazy.filter { $0.kind == .service }
-        if !services.isEmpty { visible.append(.service) }
+        if overrides[.service] != nil || !services.isEmpty { visible.append(.service) }
         visible.append(.message)
-        if issues.contains(where: { $0.stateChangedAt != nil }) { visible.append(.duration) }
-        if issues.contains(where: { $0.checkAttempt != nil && $0.maxCheckAttempts != nil }) { visible.append(.attempt) }
-        if issues.contains(where: { !$0.requiresAttention }) { visible.append(.coverage) }
+        if overrides[.duration] != nil || issues.contains(where: { $0.stateChangedAt != nil }) { visible.append(.duration) }
+        if overrides[.attempt] != nil || issues.contains(where: { $0.checkAttempt != nil && $0.maxCheckAttempts != nil }) {
+            visible.append(.attempt)
+        }
+        if !hiddenColumns.contains(.nextCheck), issues.contains(where: { $0.nextCheckAt != nil }) { visible.append(.nextCheck) }
+        if overrides[.coverage] != nil || issues.contains(where: { !$0.requiresAttention }) { visible.append(.coverage) }
+        visible.removeAll(where: hiddenColumns.contains)
+        if StatusPanelColumn.basicColumns.isDisjoint(with: visible) { visible.insert(.host, at: 0) }
         self.visible = visible
 
         let smallFont = NSFont.systemFont(ofSize: 11 * textScale, weight: .semibold)
@@ -1539,27 +1601,26 @@ struct StatusPanelColumns {
             .message: max(300, Self.width(issues.lazy.map(\.summary), font: messageFont, max: 520)),
             .duration: ceil(74 * textScale),
             .attempt: ceil(59 * textScale),
+            .nextCheck: ceil(106 * textScale),
             .coverage: ceil(64 * textScale),
         ]
         let insets = Self.leading + Self.actions + CGFloat(visible.count - 1) * Self.spacing
-        let minimum = visible.reduce(insets) { $0 + $1.minimumWidth }
-        let preferred = visible.reduce(insets) { width, column in
+        let automaticWidth = visible.reduce(insets) { width, column in
             width + max(column.minimumWidth, measured[column, default: 0])
         }
-        let userWidth = preferredWidth.isFinite && preferredWidth > 0 ? max(520, preferredWidth) : max(720, preferred)
-        panelWidth = min(availableWidth, userWidth)
+        let requestedWidth = preferredWidth.isFinite && preferredWidth > 0 ? max(520, preferredWidth) : max(720, automaticWidth)
+        panelWidth = min(availableWidth, requestedWidth)
+
+        // Keep custom widths at their preferred size. Overflow belongs to the scroll view.
+        let maximumColumnWidth = max(0, availableWidth - Self.leading)
+        var widths = Dictionary(uniqueKeysWithValues: visible.map { column in
+            let requested = overrides[column].flatMap { $0.isFinite ? $0 : nil } ?? 0
+            return (column, max(column.minimumWidth, min(requested, maximumColumnWidth)))
+        })
+        let minimum = widths.values.reduce(insets, +)
         tableWidth = max(panelWidth, minimum)
-
-        var widths = Dictionary(uniqueKeysWithValues: visible.map { ($0, $0.minimumWidth) })
         var remaining = tableWidth - minimum
-        let manual = visible.filter { overrides[$0]?.isFinite == true }
-        for column in manual {
-            let extra = min(remaining, max(0, overrides[column, default: 0] - column.minimumWidth))
-            widths[column, default: 0] += extra
-            remaining -= extra
-        }
-
-        let automatic = visible.filter { !manual.contains($0) }
+        let automatic = visible.filter { overrides[$0]?.isFinite != true }
         let idealExtra = automatic.reduce(CGFloat.zero) {
             $0 + max(0, measured[$1, default: 0] - $1.minimumWidth)
         }
@@ -1569,7 +1630,7 @@ struct StatusPanelColumns {
             widths[column, default: 0] += extra
             remaining -= extra
         }
-        if !manual.contains(.message) {
+        if automatic.contains(.message) {
             widths[.message, default: 0] += max(0, remaining)
         }
         self.widths = widths
@@ -1694,6 +1755,12 @@ private struct StatusPanelResizeHandle: NSViewRepresentable {
             super.init(frame: frame)
             setAccessibilityElement(true)
             setAccessibilityRole(.slider)
+            addTrackingArea(NSTrackingArea(
+                rect: .zero,
+                options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited, .mouseMoved],
+                owner: self,
+                userInfo: nil
+            ))
         }
 
         required init?(coder: NSCoder) { nil }
@@ -1702,6 +1769,14 @@ private struct StatusPanelResizeHandle: NSViewRepresentable {
 
         override func resetCursorRects() {
             addCursorRect(bounds, cursor: .resizeLeftRight)
+        }
+
+        override func mouseEntered(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
+
+        override func mouseMoved(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
+
+        override func mouseExited(with event: NSEvent) {
+            if start == nil, NSCursor.current == .resizeLeftRight { NSCursor.arrow.set() }
         }
 
         override func draw(_ dirtyRect: NSRect) {
@@ -1714,22 +1789,26 @@ private struct StatusPanelResizeHandle: NSViewRepresentable {
         override func mouseDown(with event: NSEvent) {
             guard let configuration, let window else { return }
             didDrag = false
-            if event.clickCount == 2 {
-                configuration.reset()
-                start = nil
-            } else {
-                start = (window.convertPoint(toScreen: event.locationInWindow).x, configuration.width)
-            }
+            start = (window.convertPoint(toScreen: event.locationInWindow).x, configuration.width)
         }
 
         override func mouseDragged(with event: NSEvent) {
+            guard start != nil else { return }
+            NSCursor.resizeLeftRight.set()
             didDrag = true
             applyDrag(event, finished: false)
         }
 
         override func mouseUp(with event: NSEvent) {
-            if didDrag { applyDrag(event, finished: true) }
+            if didDrag {
+                applyDrag(event, finished: true)
+            } else if start != nil, event.clickCount == 2 {
+                configuration?.reset()
+            }
             start = nil
+            if !visibleRect.contains(convert(event.locationInWindow, from: nil)), NSCursor.current == .resizeLeftRight {
+                NSCursor.arrow.set()
+            }
         }
 
         override func accessibilityPerformIncrement() -> Bool { adjust(by: 24) }
@@ -1758,55 +1837,9 @@ private struct StatusPanelIssueRow: View {
 
     var body: some View {
         HStack(spacing: StatusPanelColumns.spacing) {
-            Text(verbatim: sourceName)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .frame(width: columns[.source], alignment: .leading)
-                .help(sourceName)
-            Text(verbatim: issue.hostName)
-                .font(.callout.weight(.medium))
-                .lineLimit(2)
-                .frame(width: columns[.host], alignment: .leading)
-                .help(issue.hostName)
-            if columns[.service] > 0 {
-                Text(verbatim: issue.kind == .service ? issue.displayName : "")
-                    .font(.callout.weight(.medium))
-                    .lineLimit(2)
-                    .frame(width: columns[.service], alignment: .leading)
-                    .help(issue.kind == .service ? issue.displayName : "")
-            }
-            Text(verbatim: summaryText)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .frame(width: columns[.message], alignment: .leading)
-                .help([checkStateText, summaryText].compactMap { $0 }.joined(separator: "\n"))
-            if columns[.duration] > 0 {
-                Text(verbatim: durationText ?? "")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .frame(width: columns[.duration], alignment: .trailing)
-            }
-            if columns[.attempt] > 0 {
-                Text(verbatim: attemptText ?? "")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .frame(width: columns[.attempt], alignment: .trailing)
-            }
-            if columns[.coverage] > 0 {
-                Group {
-                    if issue.isAcknowledged || issue.isInDowntime {
-                        Image(systemName: issue.isInDowntime ? "calendar.badge.clock" : "checkmark.message")
-                            .foregroundStyle(.secondary)
-                            .help(coverageText)
-                    } else {
-                        Color.clear
-                    }
-                }
-                .frame(width: columns[.coverage])
+            ForEach(columns.visible, id: \.self) { column in
+                cell(column)
+                    .frame(width: columns[column], alignment: cellAlignment(column))
             }
         }
         .padding(.leading, StatusPanelColumns.leading)
@@ -1816,8 +1849,69 @@ private struct StatusPanelIssueRow: View {
         .accessibilityLabel(accessibilityText)
     }
 
-    private var title: String {
-        issue.kind == .host ? issue.displayName : "\(issue.hostName) · \(issue.displayName)"
+    @ViewBuilder
+    private func cell(_ column: StatusPanelColumn) -> some View {
+        switch column {
+        case .source:
+            Text(verbatim: sourceName)
+                .font(.caption.weight(.semibold))
+                .lineLimit(2)
+                .help(sourceName)
+        case .host:
+            Text(verbatim: issue.hostName)
+                .font(.callout.weight(.medium))
+                .lineLimit(2)
+                .help(issue.hostName)
+        case .service:
+            let name = issue.kind == .service ? issue.displayName : ""
+            Text(verbatim: name)
+                .font(.callout.weight(.medium))
+                .lineLimit(2)
+                .help(name)
+        case .message:
+            Text(verbatim: summaryText)
+                .font(.callout)
+                .lineLimit(2)
+                .help([checkStateText, summaryText].compactMap { $0 }.joined(separator: "\n"))
+        case .duration:
+            Text(verbatim: durationText ?? "")
+                .font(.caption.monospacedDigit())
+                .lineLimit(2)
+        case .attempt:
+            Text(verbatim: attemptText ?? "")
+                .font(.caption.monospacedDigit())
+                .lineLimit(2)
+        case .nextCheck:
+            if let nextCheck = issue.nextCheckAt {
+                Text(timerInterval: min(.now, nextCheck)...nextCheck, pauseTime: nextCheck)
+                    .font(.caption.monospacedDigit())
+                    .lineLimit(1)
+                    .help(checkDate(nextCheck))
+            } else {
+                Text(verbatim: "—")
+                    .font(.caption)
+            }
+        case .coverage:
+            if issue.isAcknowledged || issue.isInDowntime {
+                Image(systemName: issue.isInDowntime ? "calendar.badge.clock" : "checkmark.message")
+                    .foregroundStyle(.secondary)
+                    .help(coverageText)
+            } else {
+                Color.clear
+            }
+        }
+    }
+
+    private func cellAlignment(_ column: StatusPanelColumn) -> Alignment {
+        switch column {
+        case .duration, .attempt, .nextCheck: .trailing
+        case .coverage: .center
+        default: .leading
+        }
+    }
+
+    private func checkDate(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(date: .abbreviated, time: .standard, locale: locale))
     }
 
     private var severityText: String {
@@ -1879,7 +1973,19 @@ private struct StatusPanelIssueRow: View {
     }
 
     private var accessibilityText: String {
-        [sourceName, severityText, checkStateText, title, issue.summary, durationText, attemptText, coverageText]
+        let visibleValues: [String?] = columns.visible.map { column in
+            switch column {
+            case .source: sourceName
+            case .host: issue.hostName
+            case .service: issue.kind == .service ? issue.displayName : nil
+            case .message: issue.summary
+            case .duration: durationText
+            case .attempt: attemptText
+            case .nextCheck: issue.nextCheckAt.map(checkDate)
+            case .coverage: coverageText
+            }
+        }
+        return ([severityText, checkStateText] + visibleValues)
             .compactMap { value in
                 guard let value, !value.isEmpty else { return nil }
                 return value

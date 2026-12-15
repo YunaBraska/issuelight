@@ -269,6 +269,57 @@ final class IssueNotificationTests: XCTestCase {
         XCTAssertEqual(delivered.subtitle, "Critical · Disk · Production")
     }
 
+    func testNotificationsWaitForHardStateAndRespectSourceExclusions() async throws {
+        let suite = "IssueLight.ConfirmedNotifications.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let client = RecordingNotificationCenterClient()
+        client.authorizationStatus = .authorized
+        let coordinator = IssueNotificationCoordinator(
+            policyStore: IssueNotificationPolicyStore(defaults: defaults),
+            notificationCenter: client,
+            locale: Locale(identifier: "en")
+        )
+        var source = monitoringSource(id: sourceID())
+        await coordinator.refreshAuthorizationStatus()
+
+        func refresh(_ issues: [MonitoringIssue]) async {
+            coordinator.update(
+                sources: [source],
+                snapshots: [source.id: MonitoringSnapshot(sourceID: source.id, observedAt: Date(), issues: issues)]
+            )
+            await coordinator.waitForPendingWork()
+        }
+
+        await refresh([])
+        let soft = issue(sourceID: source.id, id: "disk", severity: .critical, isSoftState: true)
+        let hard = issue(sourceID: source.id, id: "disk", severity: .critical, isSoftState: false)
+        await refresh([soft])
+        XCTAssertTrue(client.delivered.isEmpty)
+
+        await refresh([hard])
+        await refresh([hard])
+        XCTAssertEqual(client.delivered.count, 1)
+
+        var filter = SourceIssueFilter()
+        filter.patterns = [IssueExclusionPattern(host: "other-host")]
+        source.issueFilter = filter
+        await refresh([hard])
+        XCTAssertTrue(client.removedIdentifiers.isEmpty)
+        XCTAssertEqual(client.delivered.count, 1)
+
+        filter.patterns = [IssueExclusionPattern(host: "private-host")]
+        source.issueFilter = filter
+        await refresh([hard])
+        XCTAssertEqual(client.removedIdentifiers, [IssueNotificationPlanner.identifier(for: source.id)])
+        await refresh([issue(sourceID: source.id, id: "other", severity: .critical, isSoftState: false)])
+        XCTAssertEqual(client.delivered.count, 1)
+
+        source.issueFilter = nil
+        await refresh([hard])
+        XCTAssertEqual(client.delivered.count, 1)
+    }
+
     func testSwitchStaysOffWhilePermissionRequestIsPending() async {
         let suiteName = "IssueNotificationPermissionTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
@@ -456,7 +507,8 @@ final class IssueNotificationTests: XCTestCase {
     private func issue(
         sourceID: UUID,
         id: String,
-        severity: MonitoringSeverity
+        severity: MonitoringSeverity,
+        isSoftState: Bool? = nil
     ) -> MonitoringIssue {
         MonitoringIssue(
             sourceID: sourceID,
@@ -468,7 +520,8 @@ final class IssueNotificationTests: XCTestCase {
             severity: severity,
             summary: "private output",
             isAcknowledged: false,
-            isInDowntime: false
+            isInDowntime: false,
+            activity: .init(isSoftState: isSoftState)
         )
     }
 }
