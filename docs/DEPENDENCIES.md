@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Swift and SwiftUI | Application and interface | Apple SDK/toolchain |
 | Foundation and Security | Networking, persistence, and Keychain | Apple SDK/toolchain |
-| Sparkle 2.10.1 | Signed updates for direct GitHub releases | Pinned runtime dependency in the direct app only; excluded from the App Store target |
+| Sparkle 2.11.0 | Signed updates for direct GitHub releases | Pinned runtime dependency in the direct app only; excluded from the App Store target |
 | XcodeGen | Generates the checked-in Xcode project from `project.yml` | Development only, not shipped |
 | Official Icinga 2, Icinga DB, and Icinga Web container images | External-system compatibility tests | Development only, not shipped |
 | MariaDB and Redis container images | Icinga DB test persistence and transport | Development only, not shipped |
