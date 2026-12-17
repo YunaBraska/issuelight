@@ -1,0 +1,1 @@
+brew "openssl@3"

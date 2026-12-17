@@ -69,6 +69,9 @@ if test "$identity" != -; then
         exit 65
     }
     signing_flags=--timestamp
+    if [ -n "${MACOS_SIGNING_KEYCHAIN:-}" ]; then
+        signing_flags="$signing_flags --keychain \"$MACOS_SIGNING_KEYCHAIN\""
+    fi
 fi
 
 package_temp_root=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
@@ -166,21 +169,21 @@ else
     if test -d "$framework_directory"; then
         find "$framework_directory" -type f -perm -111 -print | while IFS= read -r executable; do
             if file -b "$executable" | grep -q 'Mach-O'; then
-                codesign --force --sign "$identity" --options runtime --timestamp \
+                codesign --force ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --sign "$identity" --options runtime --timestamp \
                     --preserve-metadata=identifier,entitlements,flags --generate-entitlement-der "$executable"
             fi
         done
         find "$framework_directory" -type d \
             \( -name '*.app' -o -name '*.appex' -o -name '*.xpc' \) -depth -print | while IFS= read -r bundle; do
-            codesign --force --sign "$identity" --options runtime --timestamp \
+            codesign --force ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --sign "$identity" --options runtime --timestamp \
                 --preserve-metadata=identifier,entitlements,flags --generate-entitlement-der "$bundle"
         done
         find "$framework_directory" -type d -name '*.framework' -depth -print | while IFS= read -r framework; do
-            codesign --force --sign "$identity" --options runtime --timestamp \
+            codesign --force ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --sign "$identity" --options runtime --timestamp \
                 --preserve-metadata=identifier,entitlements,flags --generate-entitlement-der "$framework"
         done
     fi
-    codesign --force --sign "$identity" --options runtime --timestamp \
+    codesign --force ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --sign "$identity" --options runtime --timestamp \
         --preserve-metadata=identifier,entitlements,flags --generate-entitlement-der "$app_path"
 fi
 codesign --verify --deep --strict "$app_path"
@@ -192,7 +195,7 @@ if test -n "$notary_profile"; then
     ditto -c -k --sequesterRsrc --keepParent "$app_path" "$submission_archive"
     submission_exit=0
     xcrun notarytool submit "$submission_archive" \
-        --keychain-profile "$notary_profile" \
+        ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --keychain-profile "$notary_profile" \
         --wait \
         --timeout 90m \
         --output-format plist > "$submission_result" || submission_exit=$?
@@ -202,7 +205,7 @@ if test -n "$notary_profile"; then
     }
     submission_status=$(plutil -extract status raw "$submission_result")
     xcrun notarytool log \
-        --keychain-profile "$notary_profile" \
+        ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --keychain-profile "$notary_profile" \
         "$submission_id" \
         "$submission_log"
     submission_issue_count=$(jq -e -r '.issues | if . == null then 0 elif type == "array" then length else error("Expected an issues array.") end' "$submission_log")
@@ -297,13 +300,13 @@ until LC_ALL=C hdiutil verify "$dmg_path" 2>"$verify_log"; do
 done
 
 if test -n "$notary_profile"; then
-    codesign --force --sign "$identity" --timestamp "$dmg_path"
+    codesign --force ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --sign "$identity" --timestamp "$dmg_path"
     codesign --verify --strict "$dmg_path"
     dmg_submission_result="$package_work_directory/dmg-notary-result.plist"
     dmg_submission_log="$package_work_directory/dmg-notary-log.json"
     dmg_submission_exit=0
     xcrun notarytool submit "$dmg_path" \
-        --keychain-profile "$notary_profile" \
+        ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --keychain-profile "$notary_profile" \
         --wait \
         --timeout 90m \
         --output-format plist > "$dmg_submission_result" || dmg_submission_exit=$?
@@ -313,7 +316,7 @@ if test -n "$notary_profile"; then
     }
     dmg_submission_status=$(plutil -extract status raw "$dmg_submission_result")
     xcrun notarytool log \
-        --keychain-profile "$notary_profile" \
+        ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --keychain-profile "$notary_profile" \
         "$dmg_submission_id" \
         "$dmg_submission_log"
     dmg_submission_issue_count=$(jq -e -r '.issues | if . == null then 0 elif type == "array" then length else error("Expected an issues array.") end' "$dmg_submission_log")

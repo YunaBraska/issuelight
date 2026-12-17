@@ -34,18 +34,17 @@ if [ "$allow_unsigned" = true ]; then
     app_store_team_id=0000000000
     app_store_bundle_id=berlin.yuna.issuelight
     signing_identity=-
-    profile_name=
+    signing_keychain=
     profile_path=
 else
     : "${APP_STORE_BUNDLE_ID:?APP_STORE_BUNDLE_ID is required}"
     : "${APP_STORE_TEAM_ID:?APP_STORE_TEAM_ID is required}"
     : "${MACOS_APP_STORE_APPLICATION_IDENTITY:?MACOS_APP_STORE_APPLICATION_IDENTITY is required}"
-    : "${MACOS_APP_STORE_PROFILE_NAME:?MACOS_APP_STORE_PROFILE_NAME is required}"
     : "${MACOS_APP_STORE_PROFILE_PATH:?MACOS_APP_STORE_PROFILE_PATH is required}"
     app_store_team_id=$APP_STORE_TEAM_ID
     app_store_bundle_id=$APP_STORE_BUNDLE_ID
     signing_identity=$MACOS_APP_STORE_APPLICATION_IDENTITY
-    profile_name=$MACOS_APP_STORE_PROFILE_NAME
+    signing_keychain=${MACOS_SIGNING_KEYCHAIN:?Missing Store signing keychain}
     profile_path=$MACOS_APP_STORE_PROFILE_PATH
 fi
 
@@ -62,37 +61,19 @@ cp "$repository_root/IssueLight/Resources/IssueLight-AppStore.entitlements" "$en
 /usr/libexec/PlistBuddy -c "Add :keychain-access-groups:0 string ${app_store_team_id}.${app_store_bundle_id}" "$entitlements"
 
 derived_data="$temporary_directory/DerivedData"
-if [ "$allow_unsigned" = true ]; then
-    xcodebuild build \
-        -project "$repository_root/IssueLight/IssueLight.xcodeproj" \
-        -scheme IssueLightAppStore \
-        -configuration Release \
-        -destination 'generic/platform=macOS' \
-        -derivedDataPath "$derived_data" \
-        ARCHS='arm64 x86_64' \
-        ONLY_ACTIVE_ARCH=NO \
-        MARKETING_VERSION="$version" \
-        CURRENT_PROJECT_VERSION="$build_number" \
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) ISSUELIGHT_APP_STORE' \
-        CODE_SIGNING_ALLOWED=NO
-else
-    xcodebuild build \
-        -project "$repository_root/IssueLight/IssueLight.xcodeproj" \
-        -scheme IssueLightAppStore \
-        -configuration Release \
-        -destination 'generic/platform=macOS' \
-        -derivedDataPath "$derived_data" \
-        ARCHS='arm64 x86_64' \
-        ONLY_ACTIVE_ARCH=NO \
-        MARKETING_VERSION="$version" \
-        CURRENT_PROJECT_VERSION="$build_number" \
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) ISSUELIGHT_APP_STORE' \
-        CODE_SIGN_STYLE=Manual \
-        CODE_SIGN_IDENTITY="$signing_identity" \
-        DEVELOPMENT_TEAM="$app_store_team_id" \
-        PROVISIONING_PROFILE_SPECIFIER="$profile_name" \
-        CODE_SIGN_ENTITLEMENTS="$entitlements"
-fi
+# Sign the finished bundle once, using the job profile and keychain.
+xcodebuild build \
+    -project "$repository_root/IssueLight/IssueLight.xcodeproj" \
+    -scheme IssueLightAppStore \
+    -configuration Release \
+    -destination 'generic/platform=macOS' \
+    -derivedDataPath "$derived_data" \
+    ARCHS='arm64 x86_64' \
+    ONLY_ACTIVE_ARCH=NO \
+    MARKETING_VERSION="$version" \
+    CURRENT_PROJECT_VERSION="$build_number" \
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) ISSUELIGHT_APP_STORE' \
+    CODE_SIGNING_ALLOWED=NO
 
 app="$derived_data/Build/Products/Release/IssueLight.app"
 test -d "$app" || {
@@ -103,7 +84,7 @@ test -d "$app" || {
 if [ "$allow_unsigned" = false ]; then
     cp "$profile_path" "$app/Contents/embedded.provisionprofile"
 fi
-codesign --force --sign "$signing_identity" --entitlements "$entitlements" --options runtime --timestamp "$app"
+codesign --force ${signing_keychain:+--keychain "$signing_keychain"} --sign "$signing_identity" --entitlements "$entitlements" --options runtime --timestamp "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 
 app_entitlements=$(codesign -d --entitlements :- "$app" 2>/dev/null)
