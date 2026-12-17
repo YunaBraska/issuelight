@@ -11,7 +11,6 @@ version=$1
 build_number=$2
 repository_root=$(CDPATH='' cd "$(dirname "$0")/.." && pwd -P)
 dist_directory=${ISSUELIGHT_APP_STORE_DIST_DIRECTORY:-"${repository_root}/dist/app-store"}
-temporary_directory=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/issuelight-app-store.XXXXXX")
 allow_unsigned=${ISSUELIGHT_APP_STORE_ALLOW_UNSIGNED:-false}
 
 case "$version" in
@@ -24,11 +23,6 @@ case "$allow_unsigned" in
     true|false) ;;
     *) printf '%s\n' 'ISSUELIGHT_APP_STORE_ALLOW_UNSIGNED must be true or false.' >&2; exit 65 ;;
 esac
-
-cleanup() {
-    rm -rf "$temporary_directory"
-}
-trap cleanup EXIT HUP INT TERM
 
 if [ "$allow_unsigned" = true ]; then
     app_store_team_id=0000000000
@@ -44,7 +38,8 @@ else
     app_store_team_id=$APP_STORE_TEAM_ID
     app_store_bundle_id=$APP_STORE_BUNDLE_ID
     signing_identity=$MACOS_APP_STORE_APPLICATION_IDENTITY
-    signing_keychain=${MACOS_SIGNING_KEYCHAIN:?Missing Store signing keychain}
+    : "${MACOS_SIGNING_KEYCHAIN:?Missing Store signing keychain}"
+    signing_keychain=$MACOS_SIGNING_KEYCHAIN
     profile_path=$MACOS_APP_STORE_PROFILE_PATH
 fi
 
@@ -53,6 +48,9 @@ case "$app_store_team_id" in
     *) printf '%s\n' 'Invalid App Store team identifier.' >&2; exit 65 ;;
 esac
 
+temporary_directory=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/issuelight-app-store.XXXXXX")
+trap 'rm -rf "$temporary_directory"' EXIT
+trap 'exit 1' HUP INT TERM
 entitlements="$temporary_directory/IssueLight-AppStore.entitlements"
 cp "$repository_root/IssueLight/Resources/IssueLight-AppStore.entitlements" "$entitlements"
 /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string ${app_store_team_id}.${app_store_bundle_id}" "$entitlements"
