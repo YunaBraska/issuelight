@@ -60,6 +60,10 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
     # Hosted macOS runners have no interactive WindowServer for pointer events.
     set -- -skip-testing:IssueLightModelTests/StatusMenuInteractionTests
 fi
+# Xcode forwards TEST_RUNNER_ variables to XCTest without the prefix.
+if [ -n "${DEVELOPER_DIR:-}" ]; then
+    export TEST_RUNNER_DEVELOPER_DIR="$DEVELOPER_DIR"
+fi
 xcodebuild test \
     -project IssueLight/IssueLight.xcodeproj \
     -scheme IssueLight \
