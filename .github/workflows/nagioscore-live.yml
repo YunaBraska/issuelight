@@ -2,29 +2,17 @@ name: Nagios Core live compatibility
 
 on:
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - ".github/workflows/nagioscore-live.yml"
-      - "integration/nagioscore/**"
-      - "scripts/nagioscore_lab.sh"
-      - "Packages/IssueLightCore/Sources/IssueLightCore/NagiosCoreProvider.swift"
-      - "Packages/IssueLightCore/Sources/IssueLightCore/NagiosCoreSnapshotDecoder.swift"
-      - "Packages/IssueLightCore/Sources/IssueLightCore/NagiosCoreTransport.swift"
-      - "Packages/IssueLightCore/Sources/IssueLightCore/ProviderHTTPSession.swift"
-      - "Packages/IssueLightCore/Tests/IssueLightCoreTests/NagiosCoreLiveConnectionTests.swift"
-      - "Packages/IssueLightCore/Tests/IssueLightCoreTests/NagiosCoreProviderTests.swift"
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: nagioscore-live-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   cgi-contract:
-    if: github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
