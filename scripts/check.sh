@@ -60,6 +60,10 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
     # Hosted macOS runners have no interactive WindowServer for pointer events.
     set -- -skip-testing:IssueLightModelTests/StatusMenuInteractionTests
 fi
+# Xcode forwards TEST_RUNNER_ variables to XCTest without the prefix.
+if [ -n "${DEVELOPER_DIR:-}" ]; then
+    export TEST_RUNNER_DEVELOPER_DIR="$DEVELOPER_DIR"
+fi
 xcodebuild test \
     -project IssueLight/IssueLight.xcodeproj \
     -scheme IssueLight \
@@ -194,6 +198,15 @@ if scripts/package_release.sh \
     echo "Packaging accepted a mismatched version." >&2
     exit 1
 fi
+
+if ISSUELIGHT_APP_STORE_ALLOW_UNSIGNED=false MACOS_SIGNING_KEYCHAIN='' \
+    APP_STORE_BUNDLE_ID=berlin.yuna.issuelight APP_STORE_TEAM_ID=TESTTEAM01 \
+    MACOS_APP_STORE_APPLICATION_IDENTITY=test MACOS_APP_STORE_PROFILE_PATH="$check_work_directory/test.profile" \
+    sh scripts/package-app-store.sh "$release_version" 1 2>"$check_work_directory/signing.err"; then
+    echo "Store packaging accepted a missing signing keychain." >&2
+    exit 1
+fi
+grep -Fq 'Missing Store signing keychain' "$check_work_directory/signing.err"
 
 ISSUELIGHT_APP_STORE_ALLOW_UNSIGNED=true \
 ISSUELIGHT_APP_STORE_DIST_DIRECTORY="$check_work_directory/AppStore" \
