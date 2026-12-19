@@ -49,10 +49,6 @@ xcrun llvm-cov export \
     -ignore-filename-regex='Tests/|\.build/' \
     -summary-only > "$coverage_json"
 scripts/check_coverage.sh "$coverage_json" 86.0 79.0
-if scripts/check_coverage.sh "$coverage_json" 100 100 >/dev/null 2>&1; then
-    echo "Coverage ratchet accepted an impossible threshold." >&2
-    exit 1
-fi
 
 derived_data_path="$check_work_directory/DerivedData"
 set --

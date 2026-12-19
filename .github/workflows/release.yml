@@ -26,10 +26,12 @@ jobs:
 
   release:
     needs: icinga
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_swift_release.yml@e61db0913db7a3054a7e32a979e142d43e593afb
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_swift_release.yml@13000e1173dcb4fb7454ba1edb26551be96fea99
     with:
       force: ${{ inputs.force }}
       macos_preflight: ${{ inputs.macos_preflight }}
+      app_store_app_name: IssueLight
+      app_store_bundle_id: berlin.yuna.issuelight
       macos_update_public_key: ${{ vars.MACOS_UPDATE_PUBLIC_KEY }}
       release_notes_prefix: |
         ## Compatibility
