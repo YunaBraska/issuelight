@@ -1,22 +1,25 @@
 # yuna-release: true
-name: 🏷️ CD · Release
+name: "🏷️ CD · Release"
 
 on:
   workflow_dispatch:
     inputs:
       macos_preflight:
-        description: Test the signed update and check for a matching Store build without publishing.
-        default: false
+        description: Sign and test on macOS without publishing or uploading to TestFlight.
         type: boolean
+        default: false
       force:
-        description: Release unchanged source.
-        required: true
-        default: false
+        description: Release unchanged source without replacing an existing version.
         type: boolean
+        default: false
 
 permissions:
   actions: read
   contents: write
+
+concurrency:
+  group: app-delivery
+  queue: max
 
 jobs:
   icinga:
@@ -24,12 +27,12 @@ jobs:
     permissions:
       contents: read
 
-  release:
+  delivery:
     needs: icinga
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_swift_release.yml@be18b265ae5de75d0b04f31fd4c58f8b400cc70a
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_swift_release.yml@c8f909cc0d89594f240a8e05208490d5417f9e70
     with:
+      mode: ${{ inputs.macos_preflight && 'preflight' || 'release' }}
       force: ${{ inputs.force }}
-      macos_preflight: ${{ inputs.macos_preflight }}
       app_store_app_name: IssueLight
       app_store_bundle_id: berlin.yuna.issuelight
       macos_update_public_key: ${{ vars.MACOS_UPDATE_PUBLIC_KEY }}
