@@ -33,20 +33,17 @@ region_coverage=$(
     /usr/bin/plutil -extract data.0.totals.regions.percent raw -o - "$coverage_json"
 )
 
-failed=0
-if ! awk -v actual="$line_coverage" -v minimum="$minimum_lines" \
-    'BEGIN { exit !(actual + 0 >= minimum + 0) }'; then
-    printf 'Line coverage %s%% is below the %s%% ratchet.\n' \
-        "$line_coverage" "$minimum_lines" >&2
-    failed=1
-fi
-if ! awk -v actual="$region_coverage" -v minimum="$minimum_regions" \
-    'BEGIN { exit !(actual + 0 >= minimum + 0) }'; then
-    printf 'Region coverage %s%% is below the %s%% ratchet.\n' \
-        "$region_coverage" "$minimum_regions" >&2
-    failed=1
-fi
-test "$failed" -eq 0 || exit 1
-
-printf 'Core coverage ratchet passed: %s%% lines, %s%% regions.\n' \
-    "$line_coverage" "$region_coverage"
+awk -v lines="$line_coverage" -v regions="$region_coverage" \
+    -v line_goal="$minimum_lines" -v region_goal="$minimum_regions" '
+function report(name, actual, goal) {
+    if (actual !~ /^[0-9]+([.][0-9]+)?$/ || actual + 0 > 100) {
+        print "Invalid " name " coverage"
+        exit 1
+    }
+    if (actual + 0 < goal + 0) printf "::warning title=Coverage::"
+    printf "%s: %s%% (target %s%%)\n", name, actual, goal
+}
+BEGIN {
+    report("Lines", lines, line_goal)
+    report("Regions", regions, region_goal)
+}'

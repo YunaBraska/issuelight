@@ -38,21 +38,7 @@ edition uses Apple's update channel and excludes external-tool features.
 
 ## Build and test
 
-```sh
-swift test --package-path Packages/IssueLightCore
-xcodebuild test \
-  -project IssueLight/IssueLight.xcodeproj \
-  -scheme IssueLight \
-  -configuration Debug \
-  -destination 'platform=macOS' \
-  CODE_SIGNING_ALLOWED=NO
-xcodebuild build \
-  -project IssueLight/IssueLight.xcodeproj \
-  -scheme IssueLight \
-  -configuration Debug \
-  -destination 'platform=macOS' \
-  CODE_SIGNING_ALLOWED=NO
-```
+On macOS, use `make build`, `make test`, `make run`, `make check` (full local checks) or `make package` (local package only).
 
 Regenerate the Xcode project after changing `IssueLight/project.yml`:
 
@@ -64,7 +50,7 @@ Run the `IssueLightReviewUI` scheme on an interactive Mac to check the real
 menu bar panel. It uses `~/Applications/IssueLight Review.app` with sources
 that populate several issue counters.
 
-Run the complete local CI contract with `sh scripts/check.sh`. The real-system
+The real-system
 matrices are documented in
 [`integration/icinga2/README.md`](integration/icinga2/README.md) and
 [`integration/thruk/README.md`](integration/thruk/README.md). The Checkmk lab is
