@@ -15,21 +15,19 @@ concurrency:
 
 jobs:
   scope:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
     with:
       source: docs/site
       checks: |
         icinga .github/workflows/icinga2-live.yml integration/icinga2/** scripts/icinga2_lab.sh Packages/IssueLightCore/** IssueLight/**
-        checkmk .github/workflows/checkmk-live.yml integration/checkmk/** scripts/checkmk_lab.sh Packages/IssueLightCore/*/Checkmk*.swift Packages/IssueLightCore/*/ProviderHTTPSession.swift
-        nagios .github/workflows/nagioscore-live.yml integration/nagioscore/** scripts/nagioscore_lab.sh Packages/IssueLightCore/*/NagiosCore*.swift Packages/IssueLightCore/*/ProviderHTTPSession.swift
-        thruk .github/workflows/thruk-live.yml integration/thruk/** scripts/thruk_lab.sh Packages/IssueLightCore/*/Thruk*.swift Packages/IssueLightCore/*/ProviderHTTPSession.swift
+        checkmk .github/workflows/provider-live.yml integration/checkmk/** scripts/checkmk_lab.sh Packages/IssueLightCore/*/Checkmk*.swift Packages/IssueLightCore/*/ProviderHTTPSession.swift
+        nagios .github/workflows/provider-live.yml integration/nagioscore/** scripts/nagioscore_lab.sh Packages/IssueLightCore/*/NagiosCore*.swift Packages/IssueLightCore/*/ProviderHTTPSession.swift
+        thruk .github/workflows/provider-live.yml integration/thruk/** scripts/thruk_lab.sh Packages/IssueLightCore/*/Thruk*.swift Packages/IssueLightCore/*/ProviderHTTPSession.swift
 
   build:
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'build')
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_swift_build_common.yml@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
-    with:
-      ref: ${{ github.event.pull_request.head.sha || github.sha }}
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_swift_build_common.yml@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
 
   icinga:
     needs: scope
@@ -39,17 +37,23 @@ jobs:
   checkmk:
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'checkmk')
-    uses: ./.github/workflows/checkmk-live.yml
+    uses: ./.github/workflows/provider-live.yml
+    with:
+      provider: checkmk
 
   nagios:
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'nagios')
-    uses: ./.github/workflows/nagioscore-live.yml
+    uses: ./.github/workflows/provider-live.yml
+    with:
+      provider: nagioscore
 
   thruk:
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'thruk')
-    uses: ./.github/workflows/thruk-live.yml
+    uses: ./.github/workflows/provider-live.yml
+    with:
+      provider: thruk
 
   ci:
     name: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && 'CI' || 'Verification' }}
@@ -58,6 +62,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/app-check@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
+      - uses: YunaBraska/YunaBraska/.github/actions/app-check@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
         with:
           results: ${{ toJSON(needs) }}

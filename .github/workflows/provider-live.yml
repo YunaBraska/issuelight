@@ -1,0 +1,39 @@
+name: Live provider compatibility
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        type: choice
+        required: true
+        options: [checkmk, nagioscore, thruk]
+  workflow_call:
+    inputs:
+      provider:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ inputs.provider }}-live-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Verify the provider API
+        shell: sh
+        env:
+          PROVIDER: ${{ inputs.provider }}
+        run: |
+          case "$PROVIDER" in
+            checkmk|nagioscore|thruk) exec "scripts/${PROVIDER}_lab.sh" api-test ;;
+            *) echo "Unsupported provider" >&2; exit 2 ;;
+          esac
