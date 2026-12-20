@@ -23,6 +23,10 @@ identity=${MACOS_SIGNING_IDENTITY:--}
 notary_profile=${MACOS_NOTARY_PROFILE:-}
 update_private_key=${MACOS_UPDATE_PRIVATE_KEY:-}
 update_public_key=${MACOS_UPDATE_PUBLIC_KEY:-}
+update_feed=appcast.xml
+if [ -n "${MACOS_UPDATE_BRIDGE_SIGNER:-}" ]; then
+    update_feed=appcast-v2.xml
+fi
 build_number=${GITHUB_RUN_ID:-1}
 signing_flags=
 case "$build_number" in
@@ -151,7 +155,7 @@ test -f "$app_path/Contents/Resources/Sparkle-LICENSE.txt" || {
 if test -n "$update_public_key"; then
     info_plist="$app_path/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c \
-        'Add :SUFeedURL string https://github.com/YunaBraska/issuelight/releases/latest/download/appcast.xml' \
+        "Add :SUFeedURL string https://github.com/YunaBraska/issuelight/releases/latest/download/${update_feed}" \
         "$info_plist"
     /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $update_public_key" "$info_plist"
     /usr/libexec/PlistBuddy -c 'Add :SUEnableAutomaticChecks bool true' "$info_plist"
@@ -367,6 +371,9 @@ if test -n "$update_public_key"; then
     "$sign_update" \
         --ed-key-file "$update_key" \
         --verify "$dist_directory/appcast.xml"
+    if [ -n "${MACOS_UPDATE_BRIDGE_SIGNER:-}" ]; then
+        cp "$sign_update" "$MACOS_UPDATE_BRIDGE_SIGNER"
+    fi
 fi
 
 (
