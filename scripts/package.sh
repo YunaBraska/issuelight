@@ -151,7 +151,7 @@ test -f "$app_path/Contents/Resources/Sparkle-LICENSE.txt" || {
 if test -n "$update_public_key"; then
     info_plist="$app_path/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c \
-        'Add :SUFeedURL string https://github.com/YunaBraska/issuelight/releases/latest/download/appcast.xml' \
+        "Add :SUFeedURL string https://github.com/YunaBraska/issuelight/releases/latest/download/appcast${MACOS_UPDATE_BRIDGE_SIGNER:+-v2}.xml" \
         "$info_plist"
     /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $update_public_key" "$info_plist"
     /usr/libexec/PlistBuddy -c 'Add :SUEnableAutomaticChecks bool true' "$info_plist"
@@ -367,6 +367,9 @@ if test -n "$update_public_key"; then
     "$sign_update" \
         --ed-key-file "$update_key" \
         --verify "$dist_directory/appcast.xml"
+    if [ -n "${MACOS_UPDATE_BRIDGE_SIGNER:-}" ]; then
+        cp "$sign_update" "$MACOS_UPDATE_BRIDGE_SIGNER"
+    fi
 fi
 
 (
