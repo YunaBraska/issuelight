@@ -29,7 +29,7 @@ jobs:
 
   delivery:
     needs: icinga
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_swift_release.yml@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_swift_release.yml@4630c3966b04b4b09c8ced836dae03101aef46d6
     with:
       mode: ${{ inputs.macos_preflight && 'preflight' || 'release' }}
       force: ${{ inputs.force }}
