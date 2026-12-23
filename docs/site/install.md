@@ -14,6 +14,7 @@ planned_channels: [apple-store]
 <section class="shell" id="homebrew">
   <h2>{% include distribution-icon.html channel="homebrew" %} Homebrew for macOS</h2>
   <pre><code>brew install --cask yunabraska/tap/issuelight</code></pre>
+  <p>Can’t find the app? <a href="https://github.com/YunaBraska/homebrew-tap#homebrew-cannot-find-the-app">Check which package list Homebrew uses</a>.</p>
 </section>
 
 <section id="opendmg" class="shell">
