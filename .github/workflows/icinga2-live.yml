@@ -1,4 +1,5 @@
-name: Icinga 2 live compatibility
+name: 🧪 CI · Icinga 2
+run-name: 🧪 Icinga 2 · ${{ github.ref_name }}
 
 on:
   workflow_call:
@@ -13,12 +14,14 @@ concurrency:
 
 jobs:
   integration:
+    name: 🧪 Icinga integration
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 🧑‍💻 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - name: Start Icinga 2, Icinga DB Web, and OpenSSH
+      - name: 🧰 Start Icinga 2, Icinga DB Web, and OpenSSH
         run: |
           umask 077
           {
@@ -28,9 +31,9 @@ jobs:
             printf 'ISSUELIGHT_ICINGA_ARTIFACTS_DIR=%s\n' "$RUNNER_TEMP/icinga2-live"
           } > integration/icinga2/.env.local
           scripts/icinga2_lab.sh start
-      - name: Verify live API, web, and SSH matrix
+      - name: 🔍 Verify live API, web, and SSH matrix
         run: scripts/icinga2_lab.sh api-test
-      - name: Remove the integration lab
+      - name: 🧹 Remove the integration lab
         if: always()
         run: |
           if [ -f integration/icinga2/.env.local ]; then

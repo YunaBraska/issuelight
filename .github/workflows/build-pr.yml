@@ -1,4 +1,5 @@
 name: "🔍 CI · Pull Request"
+run-name: ${{ github.event_name == 'workflow_dispatch' && '🧪 Manual build' || github.event.pull_request.draft && '📝 Draft' || '🔍 PR' }} · ${{ github.event.pull_request.title || github.ref_name }}
 
 on:
   pull_request:
@@ -15,7 +16,8 @@ concurrency:
 
 jobs:
   scope:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
+    name: "${{ github.event_name == 'pull_request' && format('🔎 PR #{0}', github.event.number) || '🧪 Manual' }}"
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@ef1397a016478cbfb2ff41c2749cc6ee9d56377b
     with:
       source: docs/site
       checks: |
@@ -25,16 +27,19 @@ jobs:
         thruk .github/workflows/provider-live.yml integration/thruk/** scripts/thruk_lab.sh Packages/IssueLightCore/*/Thruk*.swift Packages/IssueLightCore/*/ProviderHTTPSession.swift
 
   build:
+    name: 🧪 ${{ contains(needs.scope.outputs.required, 'build') && join(fromJSON(needs.scope.outputs.required), ' + ') || 'Build and test' }}
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'build')
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_swift_build_common.yml@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_swift_build_common.yml@ef1397a016478cbfb2ff41c2749cc6ee9d56377b
 
   icinga:
+    name: 🧪 Icinga
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'icinga')
     uses: ./.github/workflows/icinga2-live.yml
 
   checkmk:
+    name: 🧪 Checkmk
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'checkmk')
     uses: ./.github/workflows/provider-live.yml
@@ -42,6 +47,7 @@ jobs:
       provider: checkmk
 
   nagios:
+    name: 🧪 Nagios
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'nagios')
     uses: ./.github/workflows/provider-live.yml
@@ -49,6 +55,7 @@ jobs:
       provider: nagioscore
 
   thruk:
+    name: 🧪 Thruk
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'thruk')
     uses: ./.github/workflows/provider-live.yml
@@ -56,12 +63,13 @@ jobs:
       provider: thruk
 
   ci:
-    name: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && 'CI' || 'Verification' }}
+    name: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && 'CI' || '🧪 Verification' }}
     needs: [scope, build, icinga, checkmk, nagios, thruk]
     if: always() && github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/app-check@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
+      - name: 🛡️ Verify · ${{ join(fromJSON(needs.scope.outputs.required || '[]'), ' + ') || 'scope unavailable' }}
+        uses: YunaBraska/YunaBraska/.github/actions/app-check@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
         with:
           results: ${{ toJSON(needs) }}

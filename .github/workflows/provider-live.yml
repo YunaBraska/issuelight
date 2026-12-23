@@ -1,4 +1,5 @@
-name: Live provider compatibility
+name: 🧪 CI · Provider checks
+run-name: 🧪 Provider · ${{ inputs.provider }} · ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -22,13 +23,15 @@ concurrency:
 
 jobs:
   contract:
+    name: 🧪 Provider contract
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: 🧑‍💻 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Verify the provider API
+      - name: 🔍 Verify the provider API
         shell: sh
         env:
           PROVIDER: ${{ inputs.provider }}
