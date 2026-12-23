@@ -110,6 +110,7 @@ h1, h2, h3, p { text-wrap: pretty; }
 .steps h2, .privacy-grid h2 { margin: 0; font-size: 1.5rem; }
 .steps p, .privacy-grid p { color: var(--muted); }
 pre { overflow-x: auto; padding: 18px 20px; border: 1px solid var(--line); background: var(--night-deep); color: #d8f5f6; line-height: 1.65; }
+#homebrew pre code { white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .callout { display: flex; align-items: center; justify-content: space-between; gap: 32px; margin-bottom: 100px; padding: 30px; border: 1px solid rgba(255, 196, 91, 0.28); background: rgba(255, 196, 91, 0.07); }
 .callout strong { font-size: 1.25rem; }
