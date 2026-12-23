@@ -24,7 +24,7 @@ planned_channels: [apple-store]
 </section>
 
 <section class="steps shell">
-  <article><span>01</span><div><h2>{% include distribution-icon.html channel="github" %} GitHub download</h2><p>Download the universal DMG or ZIP and move IssueLight to Applications. Gatekeeper verifies the notarized app when you first open it.</p><a class="button" href="{{ site.releases }}">Download latest release</a></div></article>
+  <article><span>01</span><div><h2>{% include distribution-icon.html channel="github" %} GitHub download</h2><p>Download the universal DMG or ZIP and move IssueLight to Applications. Gatekeeper verifies the notarized app when you first open it.</p><a class="button" href="{{ site.repository }}/releases/latest">Download latest release</a></div></article>
   <article><span>02</span><div><h2>Connect a monitoring source</h2><p>Open IssueLight from the menu bar and add an Icinga 2, Thruk, Checkmk or Nagios Core source. Credentials stay in your macOS Keychain.</p></div></article>
   <article><span>03</span><div><h2>Build from source when contributing</h2><pre><code>git clone https://github.com/YunaBraska/issuelight.git
 cd issuelight
