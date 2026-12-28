@@ -151,7 +151,7 @@ test -f "$app_path/Contents/Resources/Sparkle-LICENSE.txt" || {
 if test -n "$update_public_key"; then
     info_plist="$app_path/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c \
-        "Add :SUFeedURL string https://github.com/YunaBraska/issuelight/releases/latest/download/appcast${MACOS_UPDATE_BRIDGE_SIGNER:+-v2}.xml" \
+        "Add :SUFeedURL string https://github.com/YunaBraska/issuelight/releases/latest/download/appcast-v2.xml" \
         "$info_plist"
     /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $update_public_key" "$info_plist"
     /usr/libexec/PlistBuddy -c 'Add :SUEnableAutomaticChecks bool true' "$info_plist"
@@ -358,25 +358,22 @@ if test -n "$update_public_key"; then
         --download-url-prefix "${MACOS_UPDATE_DOWNLOAD_URL_PREFIX:-https://github.com/YunaBraska/issuelight/releases/download/$version/}" \
         --maximum-versions 1 \
         --disable-signing-warning \
-        -o "$dist_directory/appcast.xml" \
+        -o "$dist_directory/appcast-v2.xml" \
         "$update_stage"
     "$sign_update" \
         --ed-key-file "$update_key" \
-        "$dist_directory/appcast.xml" \
+        "$dist_directory/appcast-v2.xml" \
         --disable-signing-warning
     "$sign_update" \
         --ed-key-file "$update_key" \
-        --verify "$dist_directory/appcast.xml"
-    if [ -n "${MACOS_UPDATE_BRIDGE_SIGNER:-}" ]; then
-        cp "$sign_update" "$MACOS_UPDATE_BRIDGE_SIGNER"
-    fi
+        --verify "$dist_directory/appcast-v2.xml"
 fi
 
 (
     cd "$dist_directory"
     set -- ./*.zip ./*.dmg ./*.spdx.json
-    if test -f appcast.xml; then
-        set -- "$@" appcast.xml
+    if test -f appcast-v2.xml; then
+        set -- "$@" appcast-v2.xml
     fi
     shasum -a 256 "$@" > SHA256SUMS
     shasum -a 256 -c SHA256SUMS
