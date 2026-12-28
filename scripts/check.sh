@@ -112,9 +112,9 @@ archive_path="$check_work_directory/Release/IssueLight-$release_version-macos-un
 dmg_path="$check_work_directory/Release/IssueLight-$release_version-macos-universal-UNSIGNED.dmg"
 test -f "$archive_path"
 test -f "$dmg_path"
-test -f "$check_work_directory/Release/appcast.xml"
+test -f "$check_work_directory/Release/appcast-v2.xml"
 grep -F "IssueLight-$release_version-macos-universal-UNSIGNED.dmg" \
-    "$check_work_directory/Release/appcast.xml" >/dev/null
+    "$check_work_directory/Release/appcast-v2.xml" >/dev/null
 (
     cd "$check_work_directory/Release"
     shasum -a 256 -c SHA256SUMS
@@ -144,7 +144,7 @@ kill "$launch_pid"
 wait "$launch_pid" 2>/dev/null || true
 launch_pid=
 test "$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$app_path/Contents/Info.plist")" = \
-    "https://github.com/YunaBraska/issuelight/releases/latest/download/appcast.xml"
+    "https://github.com/YunaBraska/issuelight/releases/latest/download/appcast-v2.xml"
 test "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$app_path/Contents/Info.plist")" = \
     "$update_public_key"
 test "$(/usr/libexec/PlistBuddy -c 'Print :SUEnableAutomaticChecks' "$app_path/Contents/Info.plist")" = true

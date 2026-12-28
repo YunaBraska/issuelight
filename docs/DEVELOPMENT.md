@@ -96,7 +96,7 @@ It builds a universal app and verifies its bundle identifier, version, positive
 build number, architectures, layout, and forbidden secret-bearing file types.
 It writes a ZIP, DMG, SPDX 2.3 SBOM, and verified SHA-256 checksums.
 When both update keys are configured, it also embeds the public key and HTTPS
-feed in the direct app and writes a signed `appcast.xml`. The App Store target
+feed in the direct app and writes a signed `appcast-v2.xml`. The App Store target
 does not link Sparkle or contain direct-update metadata.
 
 For a local unsigned pipeline check, use an isolated output directory:
